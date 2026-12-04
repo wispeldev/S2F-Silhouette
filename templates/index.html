@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>{{PROJECT_NAME}} — S2F-Silhouette Shadow Theater</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #040407;
+        color: #f4e6d2;
+        font-family: 'Georgia', 'Times New Roman', serif;
+        user-select: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #stage-root {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      #hud {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 18px 22px;
+        box-sizing: border-box;
+        transition: opacity 0.25s ease;
+      }
+
+      #hud.hidden {
+        display: none !important;
+      }
+
+      .hud-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .hud-title {
+        background: rgba(8, 8, 14, 0.68);
+        border: 1px solid rgba(255, 200, 130, 0.22);
+        backdrop-filter: blur(8px);
+        padding: 10px 16px;
+        border-radius: 6px;
+      }
+
+      .hud-title h1 {
+        margin: 0;
+        font-size: 15px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #ffd599;
+      }
+
+      .hud-title p {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: rgba(244, 230, 210, 0.78);
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+
+      .hud-controls {
+        pointer-events: auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        background: rgba(8, 8, 14, 0.72);
+        border: 1px solid rgba(255, 200, 130, 0.22);
+        backdrop-filter: blur(8px);
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 12px;
+      }
+
+      .hud-controls button,
+      .hud-controls select {
+        background: rgba(255, 213, 153, 0.12);
+        color: #f4e6d2;
+        border: 1px solid rgba(255, 213, 153, 0.3);
+        border-radius: 4px;
+        padding: 5px 10px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+
+      .hud-controls button:hover,
+      .hud-controls select:hover {
+        background: rgba(255, 213, 153, 0.24);
+      }
+
+      .hud-bottom {
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: rgba(8, 8, 14, 0.72);
+        border: 1px solid rgba(255, 200, 130, 0.2);
+        backdrop-filter: blur(8px);
+        padding: 10px 14px;
+        border-radius: 6px;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 12px;
+      }
+
+      #scrubber {
+        flex: 1;
+        accent-color: #f4a442;
+        cursor: pointer;
+      }
+
+      #timecode {
+        min-width: 96px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        color: #ffd599;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage-root">
+      <div id="hud">
+        <div class="hud-top">
+          <div class="hud-title">
+            <h1 id="world-title">S2F-Silhouette</h1>
+            <p id="scene-subtitle">Initializing 15-plane stage...</p>
+          </div>
+          <div class="hud-controls">
+            <select id="aspect-select" aria-label="Select aspect preset">
+              <option value="16:9">16:9 Widescreen</option>
+              <option value="9:16">9:16 Portrait</option>
+              <option value="1:1">1:1 Square</option>
+            </select>
+            <button id="btn-play" type="button">Pause</button>
+            <button id="btn-audio" type="button">Audio: Off</button>
+            <select id="debug-select" aria-label="Debug view mode">
+              <option value="normal">Normal View</option>
+              <option value="exploded">Exploded 38°</option>
+              <option value="layer:0">P00 Sky Dome</option>
+              <option value="layer:1">P01 Far Peaks A</option>
+              <option value="layer:2">P02 Far Peaks B</option>
+              <option value="layer:3">P03 Far Mist</option>
+              <option value="layer:4">P04 Distant Landmark</option>
+              <option value="layer:5">P05 Mid-Far Peaks</option>
+              <option value="layer:6">P06 Mid Mist &amp; Rays</option>
+              <option value="layer:7">P07 Rear Action</option>
+              <option value="layer:8">P08 Mid Terrain</option>
+              <option value="layer:9">P09 Hero Action</option>
+              <option value="layer:10">P10 Projectiles &amp; FX</option>
+              <option value="layer:11">P11 Near Mist</option>
+              <option value="layer:12">P12 Fore Rocks</option>
+              <option value="layer:13">P13 Fore Canopy</option>
+              <option value="layer:14">P14 Theater Curtains</option>
+            </select>
+          </div>
+        </div>
+        <div class="hud-bottom">
+          <input id="scrubber" type="range" min="0" max="14" step="0.01" value="0" />
+          <span id="timecode">0.00s / 14.00s</span>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
