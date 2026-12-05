@@ -2,7 +2,7 @@
 name: S2F-Silhouette
 description: >-
   Universal Creative Director's 15-plane backlit 2.5D shadow-theater cinema studio in Three.js/WebGL for ANY story genre (space/sci-fi, fantasy, historical war, noir mystery, oceanic expedition, folklore, cyberpunk) across native 16:9 widescreen, 9:16 portrait (Reels/Shorts/TikTok with zero black bars), and 1:1 square framing. Features P00..P14 Z-depth stack, directional top-only rim lighting, scene-adaptive woven velvet curtains, procedural R/G brush-stroke title reveals, articulated IK humanoid/quadruped/winged/mechanical rigs, TerrainContactSolver + deformable suspension bridges, splintering trees & collapsing masonry, structural ShapeGeometry projectiles, keyless PhyloPic/Iconify/PolyHaven CC0/MIT assets, 48 kHz -16 LUFS Web Audio synthesis, and deterministic H.264 MP4 export. Enforces a mandatory 3-gate human-in-the-loop workflow (story.md -> real WebGL PNG storyboard -> final render). Invoke with /S2F-Silhouette or when asked to create any shadow-theater film, multiplane silhouette animation, or backlit diorama story.
-license: MIT
+license: AGPL-3.0
 compatibility: >-
   Requires Node.js 20+, Vite, Three.js, local Chromium/Chrome/Edge (via playwright-core), and FFmpeg/ffprobe on PATH for deterministic H.264 + -16 LUFS audio muxing. Zero Python or paid APIs required.
 metadata:

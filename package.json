@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "description": "Universal 15-plane backlit 2.5D shadow-theater cinema studio in Three.js/WebGL with native 16:9, 9:16, and 1:1 multi-aspect framing, procedural shaders, IK silhouette rigs, keyless CC0/MIT assets, 48 kHz Web Audio synthesis, and deterministic H.264 MP4 export.",
   "type": "module",
-  "license": "MIT",
+  "license": "AGPL-3.0",
   "author": "Korhan & Contributors",
   "keywords": [
     "shadow-theater",

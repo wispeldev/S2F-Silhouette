@@ -25,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - `scripts/contact-sheet.mjs`: Aspect-preserving `pngjs` compositors for storyboards, `5x3` layer anatomy sheets, motion strips, and A/B comparisons.
   - `scripts/measure.mjs`: Quantitative PNG/MP4 telemetry analyzer (`noBlackFrames`, `highlightControl`, `depthContrast`, `livingMotion`).
   - `scripts/fetch-asset.mjs`: Keyless PhyloPic / Iconify / PolyHaven CC0/MIT asset fetcher.
-- **Creative Director Skill & References (`SKILL.md`, `references/`):**
+- **Creative Director Skill, Docs & References (`SKILL.md`, `README.md`, `README.tr.md`, `references/`):**
+  - Licensed under **GNU AGPL-3.0** (`LICENSE`) with explicit commercial-permission / proprietary-use licensing notice (`README.md`, `README.tr.md`).
+  - Bilingual English & Turkish documentation with embedded `16:9` preview GIF, full `16:9` audio-mastered demo video (`docs/media/demo-16x9.mp4`), and 4-act storyboard (`docs/media/storyboard-16x9.png`).
   - 3 Intake Paths (Direct Prompt, `/grill-me` Director Interview, Existing Assets/Brief Ingest) and mandatory 3-Gate Human-in-the-Loop workflow (`story.md` -> Real WebGL PNG Storyboard -> Final Render).
   - 7 comprehensive technical manuals covering aspect/camera, layers/lighting, motion/rigs, procedural worldbuilding, asset pipeline, audio/export, and the visual critic rubric.

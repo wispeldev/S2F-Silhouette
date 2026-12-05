@@ -7,11 +7,13 @@ dist/
 outputs/
 assets/fetched/
 *.mp4
+!docs/**/*.mp4
 *.mkv
 *.mov
 *.wav
 *.png
 !docs/**/*.png
+!docs/**/*.gif
 
 # Logs & environment
 *.log
