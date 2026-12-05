@@ -220,6 +220,9 @@ export interface SkyMoodSpec {
   starDensity?: number;
   cloudOpacity?: number;
   fogDensity?: number;
+  planetRing?: number;
+  nebulaIntensity?: number;
+  nebulaColor?: string;
 }
 
 export interface MistSpec {
@@ -238,6 +241,37 @@ export interface CameraKeyframe {
   position: Vec3Tuple;
   lookAt: Vec3Tuple;
   fov: number;
+  roll?: number;
+  focusZ?: number;
+  swayAmp?: number;
+  swayFreq?: number;
+}
+
+export type CameraMoveKind =
+  | 'lateral-pan'
+  | 'dolly-in'
+  | 'z-tunnel-flythrough'
+  | 'dolly-out-reveal'
+  | 'crane-up'
+  | 'crane-down'
+  | 'orbit-arc'
+  | 'dutch-push'
+  | 'static-diorama';
+
+export interface CameraMoveSpec {
+  kind: CameraMoveKind;
+  startTime: number;
+  endTime: number;
+  anchor?: Vec3Tuple;
+  target?: Vec3Tuple;
+  startFov?: number;
+  endFov?: number;
+  /** Distance traveled for dolly/pan/crane moves (world units) */
+  span?: number;
+  /** Roll angle in radians for dutch-push / orbit-arc */
+  roll?: number;
+  /** Focal plane Z coordinate for subtle depth-of-field separation */
+  focusZ?: number;
   swayAmp?: number;
   swayFreq?: number;
 }
@@ -281,7 +315,15 @@ export type AudioCueKind =
   | 'banner-snap'
   | 'fire-crackle'
   | 'curtain-swish'
-  | 'stone-collapse';
+  | 'stone-collapse'
+  | 'synth-pad'
+  | 'thruster-hum'
+  | 'laser-pulse'
+  | 'rain-bed'
+  | 'thunder-crack'
+  | 'train-rhythm'
+  | 'sonar-ping'
+  | 'whale-call';
 
 export interface AudioCueEvent {
   time: number;
@@ -313,7 +355,17 @@ export type AmbientMoodKind =
   | 'steppe-dusk'
   | 'canyon-ambush'
   | 'night-siege'
-  | 'otuken-dawn';
+  | 'otuken-dawn'
+  | 'deep-space'
+  | 'noir-rain'
+  | 'ocean-abyss';
+
+export interface SubtitleCue {
+  start: number;
+  end: number;
+  text: string;
+  speaker?: string;
+}
 
 export interface WorldSceneSpec {
   id: string;
@@ -338,6 +390,13 @@ export interface WorldSpec {
   scenes: WorldSceneSpec[];
   transitions: TransitionSpec[];
   audioCues: AudioCueEvent[];
+  subtitles?: SubtitleCue[];
+  /** Enable camera-proximity parting/fading on foreground/mid planes during deep Z flythroughs */
+  zCorridorParting?: boolean;
+  /** Optional plane casting directional offscreen shadows (defaults to P09_HERO_ACTION) */
+  shadowCasterPlane?: PlaneId15;
+  /** Optional receiver planes for directional cast shadows (defaults to P06 + P08) */
+  shadowReceiverPlanes?: PlaneId15[];
 }
 
 export type DebugMode =

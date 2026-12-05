@@ -32,6 +32,12 @@ const ASPECT_DEFAULTS = {
   '1:1': { width: 1080, height: 1080 },
 };
 
+const ASPECT_4K_DEFAULTS = {
+  '16:9': { width: 3840, height: 2160 },
+  '9:16': { width: 2160, height: 3840 },
+  '1:1': { width: 2160, height: 2160 },
+};
+
 function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i++) {
@@ -68,10 +74,15 @@ function parseSize(sizeStr) {
   return { width, height };
 }
 
-function resolveAspectAndSize(aspectArg, sizeArg) {
+function resolveAspectAndSize(aspectArg, sizeArg, qualityArg) {
   let aspect = aspectArg ? String(aspectArg).trim() : '';
   if (aspect && !(aspect in ASPECT_DEFAULTS)) {
     throw new Error(`Invalid --aspect "${aspect}". Expected 16:9, 9:16, or 1:1.`);
+  }
+
+  const quality = String(qualityArg || '1080p').toLowerCase();
+  if (quality !== '1080p' && quality !== '4k') {
+    throw new Error(`Invalid --quality "${qualityArg}". Expected 1080p or 4k.`);
   }
 
   if (sizeArg) {
@@ -80,12 +91,12 @@ function resolveAspectAndSize(aspectArg, sizeArg) {
       const ratio = width / Math.max(1, height);
       aspect = ratio < 0.82 ? '9:16' : ratio <= 1.22 ? '1:1' : '16:9';
     }
-    return { aspect, width, height };
+    return { aspect, width, height, quality };
   }
 
   aspect = aspect || '16:9';
-  const def = ASPECT_DEFAULTS[aspect];
-  return { aspect, width: def.width, height: def.height };
+  const def = quality === '4k' ? ASPECT_4K_DEFAULTS[aspect] : ASPECT_DEFAULTS[aspect];
+  return { aspect, width: def.width, height: def.height, quality };
 }
 
 function slugify(value) {
@@ -228,7 +239,31 @@ function normalizeWavLoudnorm(rawWavPath, outWavPath) {
   }
 }
 
-function verifyMp4WithFfprobe(mp4Path, expectedFrames, expectedDuration, width, height, expectAudio) {
+function mixVoiceoverWithDucking(bedWavPath, voiceoverPath, outWavPath) {
+  const res = spawnSync(
+    'ffmpeg',
+    [
+      '-y',
+      '-i', bedWavPath,
+      '-i', voiceoverPath,
+      '-filter_complex',
+      '[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[bed];' +
+        '[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asplit=2[vo_sc][vo_mix];' +
+        '[bed][vo_sc]sidechaincompress=threshold=0.025:ratio=4.5:attack=15:release=260:makeup=1[ducked];' +
+        '[ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[out]',
+      '-map', '[out]',
+      '-ar', '48000',
+      '-ac', '2',
+      outWavPath,
+    ],
+    { encoding: 'utf8' }
+  );
+  if (res.status !== 0) {
+    throw new Error(`FFmpeg voiceover sidechain mix failed:\n${res.stderr}`);
+  }
+}
+
+function verifyMp4WithFfprobe(mp4Path, expectedFrames, expectedDuration, width, height, expectAudio, expectedCodec = 'h264') {
   const res = spawnSync(
     'ffprobe',
     [
@@ -251,8 +286,9 @@ function verifyMp4WithFfprobe(mp4Path, expectedFrames, expectedDuration, width, 
   const duration = Number.parseFloat(info.format?.duration ?? '0');
 
   if (!videoStream) throw new Error('No video stream found in rendered MP4.');
-  if (videoStream.codec_name !== 'h264') {
-    throw new Error(`Expected h264 codec, got ${videoStream.codec_name}`);
+  const allowedCodecs = expectedCodec === 'h265' ? ['hevc', 'h265'] : ['h264'];
+  if (!allowedCodecs.includes(videoStream.codec_name)) {
+    throw new Error(`Expected ${allowedCodecs.join('/')} codec, got ${videoStream.codec_name}`);
   }
   if (videoStream.pix_fmt !== 'yuv420p') {
     throw new Error(`Expected yuv420p pixel format, got ${videoStream.pix_fmt}`);
@@ -287,7 +323,7 @@ function verifyMp4WithFfprobe(mp4Path, expectedFrames, expectedDuration, width, 
   };
 }
 
-async function renderDeterministicVideo(page, { outDir, worldId, width, height, fps, withAudio, videoName }) {
+async function renderDeterministicVideo(page, { outDir, worldId, width, height, fps, withAudio, videoName, codec = 'h264', voiceoverPath = null }) {
   const duration = await page.evaluate(() => window.__shadowStage.duration);
   const totalFrames = Math.max(1, Math.round(duration * fps));
   const dt = 1 / fps;
@@ -296,21 +332,20 @@ async function renderDeterministicVideo(page, { outDir, worldId, width, height, 
   const silentMp4 = path.join(outDir, `${baseName}_silent.mp4`);
   const finalMp4 = path.join(outDir, `${baseName}.mp4`);
 
+  const useH265 = String(codec).toLowerCase() === 'h265';
   const ffmpegArgs = [
     '-y',
     '-f', 'image2pipe',
     '-vcodec', 'png',
     '-framerate', String(fps),
     '-i', '-',
-    '-c:v', 'libx264',
-    '-profile:v', 'high',
-    '-level', '4.1',
+    ...(useH265
+      ? ['-c:v', 'libx265', '-tag:v', 'hvc1', '-crf', '20', '-preset', 'medium']
+      : ['-c:v', 'libx264', '-profile:v', 'high', '-level', '4.1', '-crf', '18', '-preset', 'medium']),
     '-pix_fmt', 'yuv420p',
     '-colorspace', 'bt709',
     '-color_primaries', 'bt709',
     '-color_trc', 'bt709',
-    '-crf', '18',
-    '-preset', 'medium',
     '-movflags', '+faststart',
     silentMp4,
   ];
@@ -364,15 +399,28 @@ async function renderDeterministicVideo(page, { outDir, worldId, width, height, 
     throw new Error(`FFmpeg video encode failed (exit ${code}):\n${ffmpegStderr}`);
   }
 
-  if (withAudio) {
+  const hasVoiceover = Boolean(voiceoverPath);
+  const muxAudio = withAudio || hasVoiceover;
+  if (muxAudio) {
     console.log('[capture] Rendering procedural WAV audio via OfflineAudioContext...');
     const audioPayload = await page.evaluate(async () => {
       return await window.__shadowStage.renderAudio(48000);
     });
     const rawWavPath = path.join(outDir, 'audio_raw.wav');
+    const mixedWavPath = path.join(outDir, 'audio_mixed.wav');
     const normWavPath = path.join(outDir, 'audio.wav');
     fs.writeFileSync(rawWavPath, Buffer.from(audioPayload.wavBase64, 'base64'));
-    normalizeWavLoudnorm(rawWavPath, normWavPath);
+    if (hasVoiceover) {
+      const absVo = path.resolve(PROJECT_ROOT, String(voiceoverPath));
+      if (!fs.existsSync(absVo)) {
+        throw new Error(`Voiceover file not found: ${absVo}`);
+      }
+      console.log(`[capture] Sidechain-ducking music/foley under voiceover: ${absVo}`);
+      mixVoiceoverWithDucking(rawWavPath, absVo, mixedWavPath);
+      normalizeWavLoudnorm(mixedWavPath, normWavPath);
+    } else {
+      normalizeWavLoudnorm(rawWavPath, normWavPath);
+    }
 
     const mux = spawnSync(
       'ffmpeg',
@@ -399,7 +447,15 @@ async function renderDeterministicVideo(page, { outDir, worldId, width, height, 
     fs.renameSync(silentMp4, finalMp4);
   }
 
-  const verified = verifyMp4WithFfprobe(finalMp4, totalFrames, duration, width, height, withAudio);
+  const verified = verifyMp4WithFfprobe(
+    finalMp4,
+    totalFrames,
+    duration,
+    width,
+    height,
+    muxAudio,
+    useH265 ? 'h265' : 'h264'
+  );
   console.log(
     `[capture] Verified MP4: ${finalMp4} (${verified.width}x${verified.height}, ${verified.frames} frames, ${verified.duration.toFixed(2)}s, audio=${verified.hasAudio})`
   );
@@ -504,8 +560,13 @@ async function captureStripSeries(page, times, stripDir, outStripPath) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const outDir = path.resolve(PROJECT_ROOT, String(args.out || 'outputs/round-1'));
-  const { aspect, width, height } = resolveAspectAndSize(args.aspect, args.size);
+  const { aspect, width, height, quality } = resolveAspectAndSize(args.aspect, args.size, args.quality);
   const fps = Number.parseInt(String(args.fps || '30'), 10);
+  const codec = String(args.codec || 'h264').toLowerCase();
+  if (codec !== 'h264' && codec !== 'h265') {
+    throw new Error(`Invalid --codec "${codec}". Expected h264 or h265.`);
+  }
+  const voiceoverPath = args.voiceover ? String(args.voiceover) : null;
   const tagSuffix = args.tag ? `_${String(args.tag)}` : '';
 
   const pngOnlyMode = Boolean(args['stills-only']);
@@ -646,6 +707,8 @@ async function main() {
       worldId,
       aspect,
       engineAspectPreset: stageData.aspectPreset,
+      quality,
+      codec,
       size: `${width}x${height}`,
       fps,
       duration,
@@ -761,6 +824,8 @@ async function main() {
         fps,
         withAudio: captureAudio,
         videoName,
+        codec,
+        voiceoverPath,
       });
       mp4Path = videoRes.finalMp4;
       meta.video = videoRes.verified;

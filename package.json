@@ -1,6 +1,6 @@
 {
   "name": "s2f-silhouette",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Universal 15-plane backlit 2.5D shadow-theater cinema studio in Three.js/WebGL with native 16:9, 9:16, and 1:1 multi-aspect framing, procedural shaders, IK silhouette rigs, keyless CC0/MIT assets, 48 kHz Web Audio synthesis, and deterministic H.264 MP4 export.",
   "type": "module",
   "license": "AGPL-3.0",
@@ -24,7 +24,8 @@
     "fetch-asset": "node scripts/fetch-asset.mjs",
     "capture": "node scripts/capture.mjs",
     "measure": "node scripts/measure.mjs",
-    "contact-sheet": "node scripts/contact-sheet.mjs"
+    "contact-sheet": "node scripts/contact-sheet.mjs",
+    "test": "node tests/smoke.mjs"
   },
   "dependencies": {
     "three": "^0.175.0"

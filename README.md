@@ -1,13 +1,13 @@
 # S2F-Silhouette
 
-[![Version](https://img.shields.io/badge/version-v0.0.1-c97a2e?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.0.2-c97a2e?style=flat-square)](CHANGELOG.md)
 [![Three.js](https://img.shields.io/badge/Three.js-r175-000000?style=flat-square&logo=threedotjs)](https://threejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=fff)](engine/)
 [![WebGL2](https://img.shields.io/badge/WebGL2-GLSL%2015--Plane-E34F26?style=flat-square&logo=webgl&logoColor=fff)](engine/shaders/)
 [![FFmpeg](https://img.shields.io/badge/FFmpeg-H.264%20%2F%20-16%20LUFS-007808?style=flat-square&logo=ffmpeg&logoColor=fff)](scripts/capture.mjs)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)](LICENSE)
 
-**English** | [**Türkçe (README.tr.md)**](README.tr.md) | [Changelog (v0.0.1)](CHANGELOG.md)
+**English** | [**Türkçe (README.tr.md)**](README.tr.md) | [Changelog (v0.0.2)](CHANGELOG.md)
 
 **S2F-Silhouette** is a universal **Creative Director's 15-Plane Backlit 2.5D Shadow-Theater Cinema Studio** and Agent Skill (`/S2F-Silhouette`) powered by Three.js / WebGL, deterministic procedural shaders, articulated IK rigs, keyless CC0/MIT assets, 48 kHz Web Audio synthesis, and frame-accurate FFmpeg MP4 export.
 
@@ -42,14 +42,14 @@ S2F-Silhouette **never** squeezes, letterboxes, or center-crops a `16:9` composi
 
 ## Key Studio Systems
 
-- **15-Plane Z-Depth Cinema Stack (`P00..P14`):** Backlit sky dome (`Z = -72`) through distant peaks, mist/god-rays, rear action, midground terrain, hero action (`Z = -10`), projectiles/FX, near smoke, foreground roots/trees, and camera-locked velvet curtains (`Z = +6.0`). Backwards-compatible `L0..L8` aliases included.
-- **Directional Top-Only Rim Lighting & 9 Surface Classes (`ShadowSilhouetteMaterial`):** Pure `#030305` velvet silhouettes with cool-to-warm vertical Z-haze, directional horizon backlight rim, up to 6 dynamic local point/spot lights, `P09 -> P08` offscreen cast shadows, luminance-gated paper tooth, and height-weighted wind sway across 9 material classes (`velvet-paper`, `stone-strata`, `gnarled-bark`, `carved-wood`, `hammered-metal`, `burnished-armor`, `woven-felt`, `velvet-curtain`, `rock-strata`).
+- **15-Plane Z-Depth Cinema Stack & Z-Corridor Flythroughs (`P00..P14`):** Backlit sky dome (`Z = -72`) tracking camera X/Y/Z cleanly, distant peaks, mist/god-rays, rear action, midground terrain, hero action (`Z = -10`), FX, foreground roots/trees, and overlay-locked velvet curtains (`renderOrder: 999`, `depthTest: false`). Supports **Z-corridor proximity auto-parting & near-fade** plus **9 camera operators** (`lateral-pan`, `dolly-in`, `z-tunnel-flythrough`, `dolly-out-reveal`, `crane-up`, `crane-down`, `orbit-arc`, `dutch-push`, `static-diorama`) with `roll` and `focusZ` DOF softness.
+- **Directional Top-Only Rim Lighting, Dynamic Z-Haze & Multi-Genre Skies (`ShadowSilhouetteMaterial`, `BacklitSkyMaterial`):** Pure `#030305` velvet silhouettes with distance-reactive Z-haze (clearing naturally as the camera flies deep into `-Z`), dynamic `shadowCasterPlane`/`shadowReceiverPlanes`, and planetary rings + FBM cosmic nebulae (`planetRing`, `nebulaIntensity`).
 - **Scene-Adaptive Woven Velvet Curtains (`createTheaterCurtains`):** Physical pleated cloth panels (`26×28` grid) with retracting top header, warp/weft/nap micro-grain shader, and palette colors derived automatically from the scene sky.
 - **Procedural R/G Brush-Stroke Title & Calligraphy Reveals:** Offscreen dry-brush splines packed into Red (coverage mask) + Green (stroke draw order) channels for stroke-by-stroke luminous reveals on curtains or in-world stone.
-- **Articulated IK Rigs, Quadrupeds, Wings & Cloth:** Closed-form deterministic 2-bone humanoid leg IK (`createHeroRig`, `updateHeroGait`), galloping equine & canine rigs (`createWarhorseRig`, `createBozkurtWolfRig`, `createQuadrupedCaravanRig`), flapping/soaring wings (`createProceduralOwlRig`, `createSideProfileEagleRig`), and gravity-draped cloaks/scarves/banners (`cloth.ts`).
-- **Terrain Coupling, Physics & Destruction:** `TerrainContactSolver` + analytical `WalkHeightFn`, deformable `SuspensionBridgeRig` planks & cables, splintering falling trees (`createSplinteringTree`), collapsible fortress masonry with ballistic rubble & smoke plumes, and structural `ShapeGeometry` projectiles.
+- **Articulated IK Rigs, Quadrupeds, Vehicles, Wings & Cloth:** Closed-form deterministic 2-bone humanoid leg IK (`createHeroRig`, `updateHeroGait`), galloping equine & canine rigs (`createWarhorseRig`, `createBozkurtWolfRig`), flapping/soaring wings (`createProceduralOwlRig`, `createSideProfileEagleRig`), **procedural silhouette vehicles (`createVehicleMotionRig`: `starship`, `submarine`, `train`, `boat`)**, and gravity-draped cloaks/scarves/banners (`cloth.ts`).
+- **Terrain Coupling, Physics & 11 Particle Modes:** `TerrainContactSolver` + analytical `WalkHeightFn`, deformable `SuspensionBridgeRig`, splintering falling trees (`createSplinteringTree`), collapsible masonry, structural `ShapeGeometry` projectiles, and **11 GPU particle modes** including `rain`, `snow`, `bubbles`, and `shooting-stars`.
 - **Keyless CC0/MIT Asset Unification:** `scripts/fetch-asset.mjs` pulls CC0/PD/MIT SVGs and `<= 3 MB` GLBs from PhyloPic, Iconify, and PolyHaven; `unifySVG` and `unifyGLB` strip PBR textures and lock silhouettes into `ShadowSilhouetteMaterial`.
-- **48 kHz `-16 LUFS` Web Audio Synth:** Pure Web Audio `OfflineAudioContext` engine with Hall IR convolution reverb, seamless pink-noise wind beds, Karplus-Strong plucked strings, modal drones, and 17 procedural cue classes (`footstep`, `hoofbeat`, `bell-toll`, `steel-clash`, `stone-collapse`, `curtain-swish`, etc.).
+- **48 kHz `-16 LUFS` Web Audio, Voiceover Ducking, Subtitles & 4K/H.265 Export:** Pure Web Audio `OfflineAudioContext` with Hall IR reverb, **25 cues & 12 moods** (including `deep-space`, `noir-rain`, `ocean-abyss`), `--voiceover` FFmpeg sidechain ducking (`-6 dB`), UTF-8 cinema subtitles, `--quality 1080p|4k`, and `--codec h264|h265`.
 
 ---
 

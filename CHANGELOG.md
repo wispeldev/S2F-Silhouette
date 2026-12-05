@@ -4,6 +4,24 @@ All notable changes to **S2F-Silhouette** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.2] - 2026-12-05
+
+### Added & Improved
+- **True Z-Depth Camera & Multiplane Flythrough Readiness:**
+  - `engine/director/camera.ts`: 9 closed-form deterministic camera moves (`lateral-pan`, `dolly-in`, `z-tunnel-flythrough`, `dolly-out-reveal`, `crane-up`, `crane-down`, `orbit-arc`, `dutch-push`, `static-diorama`) with `roll` and `focusZ` support.
+  - Overlay-locked `P14_THEATER_CURTAINS` (`CURTAIN_CAMERA_OFFSET = 1.2`, `depthTest: false`, `renderOrder: 999` in normal cinema view; 3D depth-sorted in `exploded` view) so curtains stay in front even during deep `-Z` camera flights.
+  - `StageManager` Z-corridor proximity auto-parting (`zCorridorParting`), near-camera fade (`smoothstep(0.75, 2.6, distToCam)`), dynamic `shadowCasterPlane`/`shadowReceiverPlanes`, and full X/Y/Z tracking for `P00_SKY_DOME` and mist planes.
+  - Camera-distance dynamic Z-haze and plane-aware focus softness (`uFocusBlur`) in `LightingRig` & `ShadowSilhouetteMaterial`.
+- **Multi-Genre Shaders, Vehicles, Particles & Audio:**
+  - `BacklitSkyMaterial`: Planetary ring (`planetRing`) and cosmic FBM nebula (`nebulaIntensity`, `nebulaColor`) support.
+  - `particles.ts`: 4 new modes (`rain`, `snow`, `bubbles`, `shooting-stars`) alongside existing 7.
+  - `engine/motion/vehicle.ts`: Procedural silhouette vehicle rigs (`starship`, `submarine`, `train`, `boat`).
+  - `engine/audio/synth.ts`: 8 new procedural cue classes (`synth-pad`, `thruster-hum`, `laser-pulse`, `rain-bed`, `thunder-crack`, `train-rhythm`, `sonar-ping`, `whale-call`) and 3 ambient moods (`deep-space`, `noir-rain`, `ocean-abyss`).
+- **Voiceover Ducking, Subtitles, 4K/H.265 Export & Smoke Tests:**
+  - `templates/`: `#cinema-subtitle` UTF-8 cinema caption overlay synchronized in both preview and headless capture.
+  - `scripts/capture.mjs`: `--quality 1080p|4k`, `--codec h264|h265`, and `--voiceover <audio>` sidechain ducking (`-6 dB`) before `-16 LUFS` 2-pass `loudnorm`.
+  - `tests/smoke.mjs`: Automated `npm test` verification covering aspect presets, all 9 camera moves, transitions, scripts syntax, and `scaffold.mjs`.
+
 ## [0.0.1] - 2026-12-05
 
 ### Added

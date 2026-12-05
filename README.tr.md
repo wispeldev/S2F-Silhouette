@@ -1,13 +1,13 @@
 # S2F-Silhouette
 
-[![Sürüm](https://img.shields.io/badge/s%C3%BCr%C3%BCm-v0.0.1-c97a2e?style=flat-square)](CHANGELOG.md)
+[![Sürüm](https://img.shields.io/badge/s%C3%BCr%C3%BCm-v0.0.2-c97a2e?style=flat-square)](CHANGELOG.md)
 [![Three.js](https://img.shields.io/badge/Three.js-r175-000000?style=flat-square&logo=threedotjs)](https://threejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=fff)](engine/)
 [![WebGL2](https://img.shields.io/badge/WebGL2-GLSL%2015--Katman-E34F26?style=flat-square&logo=webgl&logoColor=fff)](engine/shaders/)
 [![FFmpeg](https://img.shields.io/badge/FFmpeg-H.264%20%2F%20-16%20LUFS-007808?style=flat-square&logo=ffmpeg&logoColor=fff)](scripts/capture.mjs)
 [![Lisans](https://img.shields.io/badge/lisans-AGPL--3.0-blue?style=flat-square)](LICENSE)
 
-[**English (README.md)**](README.md) | **Türkçe** | [Değişiklik Günlüğü (v0.0.1)](CHANGELOG.md)
+[**English (README.md)**](README.md) | **Türkçe** | [Değişiklik Günlüğü (v0.0.2)](CHANGELOG.md)
 
 **S2F-Silhouette**, Three.js / WebGL, deterministik prosedürel shader'lar, eklemli IK karakter/yaratık rigleri, anahtarsız CC0/MIT varlık birleştirme, 48 kHz Web Audio sentezi ve kare-senkronlu FFmpeg MP4 çıktısı üzerine kurulu evrensel **15 Katmanlı Arkadan Aydınlatmalı 2.5D Gölge Tiyatrosu Sinema Stüdyosu** ve Agent Skill'idir (`/S2F-Silhouette`).
 
@@ -42,14 +42,14 @@ S2F-Silhouette, `16:9` bir sahneyi **asla** `9:16` içine sıkıştırmaz, lette
 
 ## Temel Stüdyo Sistemleri
 
-- **15 Katmanlı Z-Derinlik Sinema Yığını (`P00..P14`):** Arkadan aydınlatmalı gökyüzü kubbesinden (`Z = -72`) uzak dağlara, sis/tanrı ışıklarına, arka aksiyona, orta zemin arazisine, ana kahraman katmanına (`Z = -10`), ok/efekt katmanına, yakın dumana, ön plan kök/ağaçlara ve kameraya kilitli kadife perdelere (`Z = +6.0`) kadar tam derinlik ayrımı (`L0..L8` geriye dönük uyumlu takma adlarıyla).
-- **Yönlü Üstten Kontur Işığı & 9 Yüzey Sınıfı (`ShadowSilhouetteMaterial`):** Saf `#030305` kadife silüetler, soğuktan sıcağa Z-sis geçişi, yönlü ufuk arka konturu, sahne başına 6'ya kadar dinamik nokta/spot yerel ışık, `P09 -> P08` gerçek gölge düşürme, parlaklık eşikli kağıt dokusu ve 9 materyal sınıfı (`velvet-paper`, `stone-strata`, `gnarled-bark`, `carved-wood`, `hammered-metal`, `burnished-armor`, `woven-felt`, `velvet-curtain`, `rock-strata`).
+- **15 Katmanlı Z-Derinlik Sinema Yığını & Z-Koridoru Uçuşu (`P00..P14`):** Kamera X/Y/Z eksenini kesintisiz takip eden gökyüzü ve sis düzlemleri, uzak dağlar, kahraman katmanı (`Z = -10`), ön plan ağaçları ve her zaman en önde kilitlenen kadife tiyatro perdeleri (`renderOrder: 999`, `depthTest: false`). Kamera yaklaştıkça katmanların iki yana açılması ve yumuşak erimesi (`zCorridorParting`), kamera uzaklığına duyarlı dinamik Z-sisi ve `roll` + `focusZ` alan derinliği destekli **9 hazır sinematik kamera hareketi** (`lateral-pan`, `dolly-in`, `z-tunnel-flythrough`, `dolly-out-reveal`, `crane-up`, `crane-down`, `orbit-arc`, `dutch-push`, `static-diorama`) içerir.
+- **Yönlü Üstten Kontur Işığı & Çoklu Tür Gökyüzü (`ShadowSilhouetteMaterial`, `BacklitSkyMaterial`):** Saf `#030305` kadife silüetler, 9 yüzey sınıfı, dinamik gölge düşürme (`shadowCasterPlane` / `shadowReceiverPlanes`) ve bilimkurgu sahneleri için halkalı gezegenler (`planetRing`) + kozmik bulutsular (`nebulaIntensity`).
 - **Sahneyle Uyumlu Dokuma Kadife Perdeler (`createTheaterCurtains`):** Çözgü/atkı/hav mikro dokulu `26×28` fiziksel kıvrımlı perde panelleri, açılırken tamamen yukarı çekilen üst başlık ve sahne gökyüzünden türetilen uyumlu koyu renk paleti.
 - **Prosedürel R/G Fırça Darbeli Başlık & Kaligrafi Açılışı:** Perde üstünde veya sahne zemininde çizgi çizgi parlayarak oluşan kuru fırça harf/damga maskeleri (`painterly.ts`).
-- **Eklemli IK Rigler, Dört Ayaklılar, Kanatlar & Kumaş Fiziği:** Deterministik 2-eklemli insan yürüme IK'sı (`createHeroRig`, `updateHeroGait`), dörtnala/tırıs koşan at ve kurt rigleri (`createWarhorseRig`, `createBozkurtWolfRig`, `createQuadrupedCaravanRig`), kanat çırpan/süzülen kuşlar (`createProceduralOwlRig`, `createSideProfileEagleRig`) ve yerçekimi etkisinde pelerin/atkı/sancaklar (`cloth.ts`).
-- **Zemin Teması, Fizik & Yıkım:** `TerrainContactSolver` + analitik `WalkHeightFn`, kütle ağırlığına göre esneyen asma köprü (`SuspensionBridgeRig`), kıymıklanarak çok parçalı devrilen ağaçlar (`createSplinteringTree`), taş bloklara ayrılarak yıkılan kale burçları ve yapısal `ShapeGeometry` ok/mermiler.
-- **Anahtarsız CC0/MIT Varlık Birleştirme:** `scripts/fetch-asset.mjs` aracı PhyloPic, Iconify ve PolyHaven'dan ücretsiz CC0/PD/MIT SVG ve `<= 3 MB` GLB modelleri indirir; `unifySVG` ve `unifyGLB` hepsini `ShadowSilhouetteMaterial` estetiğine kilitler.
-- **48 kHz `-16 LUFS` Web Audio Sentezi:** Salon IR yankısı, eksiksiz pembe gürültü rüzgar yatakları, Karplus-Strong telli çalgılar, modal dronlar ve 17 prosedürel ses sınıfı (`footstep`, `hoofbeat`, `bell-toll`, `steel-clash`, `stone-collapse`, `curtain-swish` vb.).
+- **Eklemli IK Rigler, Dört Ayaklılar, Araçlar, Kanatlar & Kumaş:** Deterministik 2-eklemli insan yürüme IK'sı, at/kurt/kervan rigleri, kuşlar, **prosedürel silüet araçlar (`createVehicleMotionRig`: `starship`, `submarine`, `train`, `boat`)** ve kumaş/pelerin fiziği.
+- **Zemin Teması, Yıkım & 11 Partikül Modu:** `TerrainContactSolver`, ağırlığa göre esneyen asma köprü, kıymıklanarak devrilen ağaçlar (`createSplinteringTree`), yıkılan taş burçlar, yapısal oklar ve `rain`, `snow`, `bubbles`, `shooting-stars` dahil 11 partikül modu.
+- **Anahtarsız CC0/MIT Varlık Birleştirme:** `scripts/fetch-asset.mjs` PhyloPic, Iconify ve PolyHaven'dan ücretsiz varlık indirir; `unifySVG` ve `unifyGLB` görsel uyumu kilitler.
+- **48 kHz `-16 LUFS` Ses, Dış Ses Ducking, Altyazı & 4K/H.265 Çıktı:** Hall IR yankılı **25 ses sınıfı ve 12 atmosfer modu** (`deep-space`, `noir-rain`, `ocean-abyss` dahil), `--voiceover` ile otomatik `-6 dB` müzik kısma, Türkçe UTF-8 sinema altyazısı, `--quality 1080p|4k` ve `--codec h264|h265`.
 
 ---
 

@@ -1,7 +1,18 @@
 import * as THREE from 'three';
 import { createRng, randRange } from '../core/rng.ts';
 
-export type ParticleKind = 'embers' | 'sparks' | 'fireflies' | 'dust' | 'mist-wisps' | 'arrows' | 'pebbles';
+export type ParticleKind =
+  | 'embers'
+  | 'sparks'
+  | 'fireflies'
+  | 'dust'
+  | 'mist-wisps'
+  | 'arrows'
+  | 'pebbles'
+  | 'rain'
+  | 'snow'
+  | 'bubbles'
+  | 'shooting-stars';
 
 export interface ParticleSystemOptions {
   kind: ParticleKind;
@@ -97,35 +108,73 @@ const PARTICLE_VERT = /* glsl */ `
       angle = atan(vy, vx);
       vLife = smoothstep(0.0, 0.08, cycle) * (1.0 - smoothstep(0.9, 1.0, cycle));
       vTwinkle = 0.78 + 0.22 * sin(t * 16.0 + aParams.y * 27.0);
-    } else {
+    } else if (uKind < 6.5) {
       // Kicked-up hoof pebbles & dirt clods flying backward from hooves
       float cycle = fract(aSeedPos.x * 0.5 + 0.5 + t * 0.85);
       pos.x = -cycle * uDirection * 0.45 + aSeedPos.x * 0.5;
       pos.y = (cycle * (1.0 - cycle) * 2.2 - 0.4) * 0.5 + aSeedPos.y * 0.2;
       vLife = sin(cycle * 3.14159265);
       vTwinkle = 0.85;
+    } else if (uKind < 7.5) {
+      // Rain streaks: fast slanted downward fall
+      float cycle = fract(aSeedPos.y * 0.5 + 0.5 - t * 1.15);
+      pos.y = (cycle - 0.5) * uBounds.y;
+      pos.x = aSeedPos.x * uBounds.x * 0.5 + (0.5 - cycle) * uDirection * 0.9;
+      angle = -uDirection * 0.18;
+      vLife = sin(cycle * 3.14159265);
+      vTwinkle = 0.78;
+    } else if (uKind < 8.5) {
+      // Snowflakes: gentle downward float with lateral sinus drift
+      float cycle = fract(aSeedPos.y * 0.5 + 0.5 - t * 0.12);
+      pos.y = (cycle - 0.5) * uBounds.y;
+      pos.x = aSeedPos.x * uBounds.x * 0.5 + sin(t * 1.2 + aParams.y * 6.283) * aParams.w * 0.75;
+      vLife = sin(cycle * 3.14159265);
+      vTwinkle = 0.65 + 0.35 * sin(t * 2.2 + aParams.y * 13.0);
+    } else if (uKind < 9.5) {
+      // Underwater bubbles: buoyant rise with harmonic wobble
+      float cycle = fract(aSeedPos.y * 0.5 + 0.5 + t * 0.24);
+      pos.y = (cycle - 0.5) * uBounds.y;
+      pos.x = aSeedPos.x * uBounds.x * 0.5 + sin(t * 2.6 + aParams.y * 9.42) * aParams.w * 0.45;
+      vLife = smoothstep(0.0, 0.12, cycle) * (1.0 - smoothstep(0.85, 1.0, cycle));
+      vTwinkle = 0.85 + 0.15 * sin(t * 4.0 + aParams.y * 11.0);
+    } else {
+      // Shooting stars: periodic diagonal meteor streaks across high sky
+      float cycle = fract(aParams.y + t * 0.18);
+      float burst = clamp(cycle / 0.22, 0.0, 1.0);
+      float isLit = step(cycle, 0.22);
+      pos.x = (aSeedPos.x * 0.4 + (burst - 0.5) * uDirection * 0.9) * uBounds.x * 0.5;
+      pos.y = (0.25 + aSeedPos.y * 0.25 - burst * 0.22) * uBounds.y * 0.5;
+      angle = -uDirection * 0.32;
+      vLife = isLit * sin(burst * 3.14159265);
+      vTwinkle = 1.0;
     }
 
     vec3 worldCenter = uCenter + vec3(
       uKind > 0.5 && uKind < 4.5 ? pos.x * uBounds.x * 0.5 : pos.x,
-      uKind < 1.5 ? pos.y : pos.y * uBounds.y * 0.5,
+      uKind < 1.5 ? pos.y : (uKind > 6.5 && uKind < 9.5 ? pos.y : pos.y * uBounds.y * 0.5),
       pos.z * uBounds.z * 0.5
     );
     if (uKind < 0.5 || (uKind > 3.5 && uKind < 4.5)) {
       worldCenter.x = uCenter.x + (uKind > 3.5 ? pos.x : pos.x * uBounds.x * 0.5);
-    } else if (uKind < 1.5 || uKind > 4.5) {
+    } else if ((uKind < 1.5 || uKind > 4.5) && uKind < 6.5) {
       worldCenter.x = uCenter.x + pos.x * (uKind > 4.5 && uKind < 5.5 ? uBounds.x : uBounds.x * 0.5);
+    } else if (uKind > 6.5) {
+      worldCenter.x = uCenter.x + pos.x;
     }
 
     vMix = fract(aParams.y * 3.71);
     float s = uSize * aParams.z * (uKind > 3.5 && uKind < 4.5 ? 6.5 : 1.0);
-    vec2 quadScale = uKind > 5.5
-      ? vec2(s * 0.45, s * 0.45)
-      : uKind > 4.5
-        ? vec2(s * 6.8, s * 1.65)
-        : uKind > 3.5
-          ? vec2(s * 2.8, s * 0.72)
-          : vec2(s);
+    vec2 quadScale = uKind > 9.5
+      ? vec2(s * 7.5, s * 0.85)
+      : uKind > 6.5 && uKind < 7.5
+        ? vec2(s * 0.22, s * 3.2)
+        : uKind > 5.5 && uKind < 6.5
+          ? vec2(s * 0.45, s * 0.45)
+          : uKind > 4.5 && uKind < 5.5
+            ? vec2(s * 6.8, s * 1.65)
+            : uKind > 3.5 && uKind < 4.5
+              ? vec2(s * 2.8, s * 0.72)
+              : vec2(s);
 
     float c = cos(angle);
     float sn = sin(angle);
@@ -153,7 +202,28 @@ const PARTICLE_FRAG = /* glsl */ `
     vec2 p = vUv * 2.0 - 1.0;
     float radial;
 
-    if (uKind > 5.5) {
+    if (uKind > 9.5) {
+      // Shooting star meteor tail + luminous head
+      float tail = smoothstep(-1.0, 0.85, p.x) * smoothstep(0.24, 0.0, abs(p.y));
+      float head = exp(-dot(vec2(p.x - 0.82, p.y), vec2(p.x - 0.82, p.y * 2.0)) * 28.0);
+      radial = max(tail * 0.65, head * 1.35);
+    } else if (uKind > 8.5) {
+      // Translucent specular bubble ring
+      float d = length(p);
+      if (d > 1.0) discard;
+      float rim = exp(-pow((d - 0.76) / 0.16, 2.0)) * 0.85;
+      float glint = exp(-dot(p - vec2(-0.32, 0.34), p - vec2(-0.32, 0.34)) * 22.0) * 0.9;
+      radial = clamp(rim + glint + (1.0 - d) * 0.12, 0.0, 1.0);
+    } else if (uKind > 7.5) {
+      // Soft feather snow mote
+      float d = length(p);
+      if (d > 1.0) discard;
+      radial = smoothstep(1.0, 0.1, d) * 0.78;
+    } else if (uKind > 6.5) {
+      // Crisp rain streak
+      float streak = smoothstep(0.45, 0.0, abs(p.x)) * (1.0 - abs(p.y));
+      radial = streak * 0.62;
+    } else if (uKind > 5.5) {
       // Dark/warm hoof pebble clod
       float d = length(p);
       if (d > 1.0) discard;
@@ -194,6 +264,10 @@ const KIND_INDEX: Record<ParticleKind, number> = {
   'mist-wisps': 4,
   arrows: 5,
   pebbles: 6,
+  rain: 7,
+  snow: 8,
+  bubbles: 9,
+  'shooting-stars': 10,
 };
 
 /**
@@ -252,7 +326,10 @@ export function createParticleSystem(
     fragmentShader: PARTICLE_FRAG,
     transparent: true,
     depthWrite: false,
-    blending: kind === 'mist-wisps' || kind === 'pebbles' ? THREE.NormalBlending : THREE.AdditiveBlending,
+    blending:
+      kind === 'mist-wisps' || kind === 'pebbles' || kind === 'rain'
+        ? THREE.NormalBlending
+        : THREE.AdditiveBlending,
     uniforms: {
       uTime: { value: 0 },
       uSpeed: { value: speed },

@@ -15,12 +15,12 @@ Reference for `engine/audio/synth.ts`, `scripts/scaffold.mjs`, `scripts/capture.
 ### Soundscape & Reverb Architecture
 - **Hall Convolution IR (`createHallImpulseBuffer`):** Deterministic stereo impulse response (early reflections + damped exponential tail) shared across wet/dry buses so score and foley inhabit the same cavernous physical space.
 - **Seamless Ambience Bed (`createSeamlessNoiseBuffer` + `scheduleAmbienceBed`):** Equal-power looped pink-weighted noise modulated by slow LFO sweeps across `AmbientMoodKind`:
-  - `'twilight-wind'`, `'deep-gorge'`, `'clockwork-hall'`, `'celestial-dawn'`, `'desert-dusk'`, `'steppe-dusk'`, `'canyon-ambush'`, `'night-siege'`, `'otuken-dawn'`.
+  - `'twilight-wind'`, `'deep-gorge'`, `'clockwork-hall'`, `'celestial-dawn'`, `'desert-dusk'`, `'steppe-dusk'`, `'canyon-ambush'`, `'night-siege'`, `'otuken-dawn'`, `'deep-space'`, `'noir-rain'`, `'ocean-abyss'`.
 - **Modal Score & Drone Pad (`scheduleDronePad` + `scheduleModalScore`):**
   - Low bowed sub/drone pad tracking scene root pitch.
   - Karplus-Strong plucked string synthesis (`synthesizePluckBuffer`) for harp/koto/kopuz motifs, additive crystalline chimes (`scheduleCrystallineChime`), and optional rhythmic frame/war-drum patterns (`scheduleDavulHit`).
 
-### All 17 Procedural Audio Cue Classes (`AudioCueKind`)
+### All 25 Procedural Audio Cue Classes (`AudioCueKind`)
 
 Every `AudioCueEvent` supports `{ time, kind, intensity (0.05..1.0), pan (-1..+1), pitch (0.5..2.0), label? }`:
 
@@ -43,6 +43,14 @@ Every `AudioCueEvent` supports `{ time, kind, intensity (0.05..1.0), pan (-1..+1
 | `'fire-crackle'` | Warm hearth noise + staggered micro-pop sparks | Torches, braziers, campfires, thrusters |
 | `'curtain-swish'` | Plush velvet bandpass sweep + wooden track glide | `P14_THEATER_CURTAINS` opening & closing |
 | `'stone-collapse'` | Sub-bass tremor (`58 -> 24 Hz`) + 6 staggered rubble impacts | Collapsing bastions, landslides, splintering impacts |
+| `'synth-pad'` | Detuned 3-oscillator sawtooth pad with low-pass sweep | Sci-Fi, ambient transitions, dreamscapes |
+| `'thruster-hum'` | Sub-52 Hz sine + 160 Hz low-pass noise rumble | Starships, rockets, orbital thrusters |
+| `'laser-pulse'` | Rapid frequency-swept resonant sawtooth bolt | Sci-Fi weapons, energy barriers |
+| `'rain-bed'` | Band-limited 1.4–5.2 kHz granular pink rain hiss | Noir alleys, storms, rainy nights |
+| `'thunder-crack'` | Sharp crackling noise burst sweeping down to 85 Hz in hall IR | Lightning strikes, dramatic storms |
+| `'train-rhythm'` | Dual-hit rhythmic rail clack (`520 / 680 Hz`) | Locomotives, bridge crossings |
+| `'sonar-ping'` | High-Q `1180 Hz` pure sine ping into cavern reverb | Submarines, deep ocean exploration |
+| `'whale-call'` | Slow expressive formant pitch-glide (`165 -> 245 -> 132 Hz`) | Ocean abyss, maritime majesty |
 
 ---
 
@@ -72,6 +80,9 @@ node scripts/scaffold.mjs --out ./my-space-odyssey --name my-space-odyssey --asp
 | Flag | Values / Default | Purpose |
 | :--- | :--- | :--- |
 | `--aspect` | `16:9` \| `9:16` \| `1:1` (auto-detected from `--size` or `16:9`) | Sets `?aspect=<preset>` and auto-defaults `--size` (`1920x1080`, `1080x1920`, `1080x1080`) |
+| `--quality` | `1080p` \| `4k` (default `1080p`) | Auto-sets `3840×2160` (`16:9`), `2160×3840` (`9:16`), or `2160×2160` (`1:1`) when `--size` is omitted |
+| `--codec` | `h264` \| `h265` (default `h264`) | Encodes H.264 High (`crf 18`) or HEVC H.265 (`libx265`, `-tag:v hvc1`, `crf 20`) |
+| `--voiceover` | `<path/to/voice.wav\|mp3>` | Sidechain-ducks synth/foley `-6 dB` under narration before `-16 LUFS` mastering |
 | `--size` | `<WxH>` (even dimensions required for `yuv420p`) | Explicit pixel resolution (e.g. `1280x720`, `1080x1920`, `900x900`) |
 | `--out` | `outputs/round-1` | Destination directory for PNGs, JSON metrics, WAV, and MP4 |
 | `--fps` | `30` (`24` \| `30` \| `60`) | Deterministic step rate (`step(1 / fps)`) |

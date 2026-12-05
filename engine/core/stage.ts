@@ -28,7 +28,7 @@ const NORMAL_BG = new THREE.Color('#030305');
 const EXPLODED_BG = new THREE.Color('#14171f');
 const LAYER_DIAGNOSTIC_BG = new THREE.Color('#4a4a50');
 const SHADOW_CLEAR_BG = new THREE.Color('#ffffff');
-const CURTAIN_CAMERA_OFFSET = 6.5;
+export const CURTAIN_CAMERA_OFFSET = 1.2;
 
 /**
  * Canonical card dimensions at each Z plane for 15-plane exploded diorama inspection.
@@ -234,7 +234,8 @@ export class StageManager {
   public renderShadowPass(
     renderer: THREE.WebGLRenderer,
     lighting: LightingRig,
-    focusPos: THREE.Vector3
+    focusPos: THREE.Vector3,
+    casterPlane: PlaneId15 = 'P09_HERO_ACTION'
   ): void {
     if (this.debugMode !== 'normal') {
       lighting.setCastShadowState(null, null, false);
@@ -247,7 +248,7 @@ export class StageManager {
       return;
     }
 
-    const p09Z = PLANE15_Z_DEPTHS.P09_HERO_ACTION;
+    const casterZ = PLANE15_Z_DEPTHS[casterPlane];
     const dx = THREE.MathUtils.clamp(primaryLight.position.x - focusPos.x, -7, 7);
     const dy = THREE.MathUtils.clamp(primaryLight.position.y - focusPos.y, -4, 5);
     const throwX = Math.abs(dx) < 1.5
@@ -259,7 +260,7 @@ export class StageManager {
     const targetCenter = new THREE.Vector3(
       focusPos.x + projDir.x * 2.6,
       focusPos.y + 0.35 + projDir.y * 2.0,
-      p09Z - 3.0
+      casterZ - 3.0
     );
     this.shadowCamera.position.copy(targetCenter).sub(projDir.clone().multiplyScalar(14.0));
     this.shadowCamera.lookAt(targetCenter);
@@ -282,7 +283,7 @@ export class StageManager {
     for (const planeId of PLANE15_ORDER) {
       const slot = this.slots.get(planeId)!;
       saveVis(slot.container);
-      const isCasterPlane = planeId === 'P09_HERO_ACTION';
+      const isCasterPlane = planeId === casterPlane;
       slot.container.visible = isCasterPlane && slot.container.visible;
       if (isCasterPlane && slot.container.visible) {
         slot.container.traverse((obj) => {
@@ -336,6 +337,11 @@ export class StageManager {
     baseCameraPos: THREE.Vector3;
     baseLookAt: THREE.Vector3;
     baseFov: number;
+    baseRoll?: number;
+    baseFocusZ?: number | null;
+    zCorridorParting?: boolean;
+    shadowCasterPlane?: PlaneId15;
+    shadowReceiverPlanes?: PlaneId15[];
     aspect: number;
     activeSceneId: string;
     incomingSceneId: string | null;
@@ -349,6 +355,11 @@ export class StageManager {
       baseCameraPos,
       baseLookAt,
       baseFov,
+      baseRoll = 0,
+      baseFocusZ = null,
+      zCorridorParting = false,
+      shadowCasterPlane = 'P09_HERO_ACTION',
+      shadowReceiverPlanes,
       aspect,
       activeSceneId,
       incomingSceneId,
@@ -358,6 +369,7 @@ export class StageManager {
     } = params;
 
     lighting.setAspect(aspect);
+    lighting.setShadowReceiverPlanes(shadowReceiverPlanes);
     this.syncDiagnosticAspect(aspect, baseFov);
 
     const isExploded = this.debugMode === 'exploded';
@@ -400,10 +412,14 @@ export class StageManager {
       camera.fov = baseFov + fovDelta;
       camera.aspect = aspect;
       camera.lookAt(baseLookAt.x + xShift * 0.65, baseLookAt.y, baseLookAt.z);
+      if (Math.abs(baseRoll) > 1e-5) {
+        camera.rotateZ(baseRoll);
+      }
       camera.updateProjectionMatrix();
     }
 
     lighting.setSkyScrollX(camera.position.x);
+    lighting.setCameraDepthState(isExploded ? 12.5 : camera.position.z, isExploded ? null : baseFocusZ);
 
     const camDeltaX = camera.position.x - this.baseCameraReference.x;
     const camDeltaY = camera.position.y - this.baseCameraReference.y;
@@ -451,10 +467,23 @@ export class StageManager {
           slot.container.scale.set(aspectScaleX * fovExpandY, fovExpandY, 1);
         }
       } else if (planeId === 'P00_SKY_DOME') {
-        slot.container.position.set(camera.position.x, camera.position.y * 0.35, slot.baseZ);
+        slot.container.position.set(
+          camera.position.x,
+          camera.position.y * 0.65,
+          camera.position.z - 84.5
+        );
         slot.container.scale.set(1, aspectExpandY, 1);
       } else {
+        const distToCam = camera.position.z - slot.baseZ;
+        if (distToCam < 0.55) {
+          slot.container.visible = false;
+          continue;
+        }
         const parallaxOffset = (1.0 - slot.parallax) * 0.16;
+        const partFactor =
+          zCorridorParting && slot.index >= 7 && slot.index <= 13 && distToCam < 4.8
+            ? 1.0 - THREE.MathUtils.smoothstep(distToCam, 0.9, 4.8)
+            : 0.0;
         slot.container.position.set(
           camDeltaX * parallaxOffset,
           camDeltaY * parallaxOffset * 0.5,
@@ -464,7 +493,11 @@ export class StageManager {
           planeId === 'P03_FAR_MIST' ||
           planeId === 'P06_MID_MIST_GODRAYS' ||
           planeId === 'P11_NEAR_MIST_SMOKE';
-        slot.container.scale.set(1, isMistPlane ? aspectExpandY : 1, 1);
+        slot.container.scale.set(
+          1 + partFactor * 0.24,
+          isMistPlane ? aspectExpandY : 1 + partFactor * 0.06,
+          1
+        );
       }
 
       const clipBounds = isExploded
@@ -477,26 +510,32 @@ export class StageManager {
         : null;
 
       const pt = transitionActive && transition ? transition.planeTransforms[planeId] : null;
+      const distFade =
+        !isExploded && planeId !== 'P00_SKY_DOME' && planeId !== 'P14_THEATER_CURTAINS'
+          ? THREE.MathUtils.smoothstep(camera.position.z - slot.baseZ, 0.75, 2.6)
+          : 1.0;
 
       slot.persistentGroup.position.set(0, 0, 0);
       slot.persistentGroup.scale.setScalar(1);
-      lighting.syncPlaneObject(slot.persistentGroup, planeId, time, 1.0, clipBounds);
+      lighting.syncPlaneObject(slot.persistentGroup, planeId, time, distFade, clipBounds);
 
       for (const [sceneId, group] of slot.sceneGroups.entries()) {
         if (transitionActive && pt && incomingSceneId && !isExploded) {
           if (sceneId === activeSceneId) {
-            group.visible = pt.outOpacity > 0.005;
+            const effOp = pt.outOpacity * distFade;
+            group.visible = effOp > 0.005;
             group.position.set(pt.outX, pt.outY, pt.outZ);
             group.scale.setScalar(pt.outScale);
             if (group.visible) {
-              lighting.syncPlaneObject(group, planeId, time, pt.outOpacity, null);
+              lighting.syncPlaneObject(group, planeId, time, effOp, null);
             }
           } else if (sceneId === incomingSceneId) {
-            group.visible = pt.inOpacity > 0.005;
+            const effOp = pt.inOpacity * distFade;
+            group.visible = effOp > 0.005;
             group.position.set(pt.inX, pt.inY, pt.inZ);
             group.scale.setScalar(pt.inScale);
             if (group.visible) {
-              lighting.syncPlaneObject(group, planeId, time, pt.inOpacity, null);
+              lighting.syncPlaneObject(group, planeId, time, effOp, null);
             }
           } else {
             group.visible = false;
@@ -507,21 +546,25 @@ export class StageManager {
           group.position.set(0, 0, 0);
           group.scale.setScalar(1);
           if (isCurrent) {
-            lighting.syncPlaneObject(group, planeId, time, 1.0, clipBounds);
+            lighting.syncPlaneObject(group, planeId, time, distFade, clipBounds);
           }
         }
       }
     }
 
     if (renderer && this.debugMode === 'normal') {
-      this.renderShadowPass(renderer, lighting, baseLookAt);
-      for (const recPlane of ['P06_MID_MIST_GODRAYS', 'P08_MID_TERRAIN'] as const) {
-        const recSlot = this.slots.get(recPlane)!;
-        if (!recSlot.container.visible) continue;
-        lighting.syncPlaneObject(recSlot.persistentGroup, recPlane, time, 1.0, null);
+      this.renderShadowPass(renderer, lighting, baseLookAt, shadowCasterPlane);
+      const receivers = shadowReceiverPlanes && shadowReceiverPlanes.length > 0
+        ? shadowReceiverPlanes
+        : (['P06_MID_MIST_GODRAYS', 'P08_MID_TERRAIN'] as const);
+      for (const recPlane of receivers) {
+        const recSlot = this.slots.get(recPlane);
+        if (!recSlot || !recSlot.container.visible) continue;
+        const recFade = THREE.MathUtils.smoothstep(camera.position.z - recSlot.baseZ, 0.75, 2.6);
+        lighting.syncPlaneObject(recSlot.persistentGroup, recPlane, time, recFade, null);
         for (const group of recSlot.sceneGroups.values()) {
           if (group.visible) {
-            lighting.syncPlaneObject(group, recPlane, time, 1.0, null);
+            lighting.syncPlaneObject(group, recPlane, time, recFade, null);
           }
         }
       }

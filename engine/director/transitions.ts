@@ -2,6 +2,8 @@ import {
   ALL_PLANE_IDS,
   LEGACY_TO_PLANE15,
   PLANE15_ORDER,
+} from '../core/types.ts';
+import type {
   PlaneId,
   TransitionKind,
   TransitionSpec,

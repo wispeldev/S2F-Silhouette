@@ -298,6 +298,39 @@ function getMoodProfile(mood: WorldSceneSpec['ambientMood'] | undefined, isDeser
         steppe: true,
         davulDensity: 0.55,
       };
+    case 'deep-space':
+      return {
+        windFreq: 185,
+        windQ: 0.95,
+        windGain: 0.09,
+        droneRootMidi: 33, // A1 cosmic sub drone
+        scale: [57, 59, 64, 67, 69, 71, 76], // Space suspended Dorian
+        brightness: 0.48,
+        steppe: false,
+        davulDensity: 0,
+      };
+    case 'noir-rain':
+      return {
+        windFreq: 1250,
+        windQ: 0.72,
+        windGain: 0.15,
+        droneRootMidi: 34, // Bb1 moody noir bass
+        scale: [58, 61, 63, 65, 68, 70, 72], // Bb minor
+        brightness: 0.44,
+        steppe: false,
+        davulDensity: 0,
+      };
+    case 'ocean-abyss':
+      return {
+        windFreq: 195,
+        windQ: 2.2,
+        windGain: 0.14,
+        droneRootMidi: 31, // G1 deep current
+        scale: [55, 57, 58, 62, 65, 67, 70], // Deep G Phrygian/Dorian
+        brightness: 0.36,
+        steppe: false,
+        davulDensity: 0,
+      };
     case 'deep-gorge':
       return {
         windFreq: 240,
@@ -1316,6 +1349,171 @@ export function triggerAudioCue(
         bg.connect(panNode);
         burst.start(hitT, ((cue.time + offsets[i]) * 0.71) % 3.5, 0.38);
       }
+      break;
+    }
+
+    case 'synth-pad': {
+      wetSend.gain.value = 0.65;
+      const baseF = 110 * pitch;
+      for (const ratio of [1.0, 1.5, 2.01]) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(baseF * ratio, when);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(620, when);
+        lp.frequency.linearRampToValueAtTime(1450, when + 1.1);
+        lp.frequency.exponentialRampToValueAtTime(480, when + 3.2);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, when);
+        g.gain.linearRampToValueAtTime(0.075 * intensity, when + 0.65);
+        g.gain.exponentialRampToValueAtTime(0.0001, when + 3.4);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(panNode);
+        osc.start(when);
+        osc.stop(when + 3.5);
+      }
+      break;
+    }
+
+    case 'thruster-hum': {
+      wetSend.gain.value = 0.25;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(160 * pitch, when);
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(52 * pitch, when);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(0.18 * intensity, when + 0.35);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 2.4);
+      src.connect(lp);
+      lp.connect(g);
+      sub.connect(g);
+      g.connect(panNode);
+      src.start(when, (cue.time * 0.29) % 3.1, 2.5);
+      sub.start(when);
+      sub.stop(when + 2.5);
+      break;
+    }
+
+    case 'laser-pulse': {
+      wetSend.gain.value = 0.32;
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1450 * pitch, when);
+      osc.frequency.exponentialRampToValueAtTime(140 * pitch, when + 0.22);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 2.6;
+      bp.frequency.setValueAtTime(920 * pitch, when);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.16 * intensity, when);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 0.24);
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(panNode);
+      osc.start(when);
+      osc.stop(when + 0.26);
+      break;
+    }
+
+    case 'rain-bed': {
+      wetSend.gain.value = 0.22;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(1400 * pitch, when);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(5200, when);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(0.11 * intensity, when + 0.35);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 2.8);
+      src.connect(hp);
+      hp.connect(lp);
+      lp.connect(g);
+      g.connect(panNode);
+      src.start(when, (cue.time * 0.43) % 2.8, 2.9);
+      break;
+    }
+
+    case 'thunder-crack': {
+      wetSend.gain.value = 0.72;
+      const crack = ctx.createBufferSource();
+      crack.buffer = noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'lowpass';
+      bp.frequency.setValueAtTime(1600 * pitch, when);
+      bp.frequency.exponentialRampToValueAtTime(85, when + 1.8);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.28 * intensity, when);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 2.1);
+      crack.connect(bp);
+      bp.connect(g);
+      g.connect(panNode);
+      crack.start(when, (cue.time * 0.19) % 3.2, 2.2);
+      break;
+    }
+
+    case 'train-rhythm': {
+      wetSend.gain.value = 0.28;
+      for (const offset of [0.0, 0.14]) {
+        const hitT = when + offset;
+        const clack = ctx.createBufferSource();
+        clack.buffer = noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(offset === 0 ? 520 * pitch : 680 * pitch, hitT);
+        bp.Q.value = 2.8;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.16 * intensity, hitT);
+        g.gain.exponentialRampToValueAtTime(0.0001, hitT + 0.085);
+        clack.connect(bp);
+        bp.connect(g);
+        g.connect(panNode);
+        clack.start(hitT, (cue.time * 0.37) % 3.0, 0.12);
+      }
+      break;
+    }
+
+    case 'sonar-ping': {
+      wetSend.gain.value = 0.75;
+      const ping = ctx.createOscillator();
+      ping.type = 'sine';
+      ping.frequency.setValueAtTime(1180 * pitch, when);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(0.18 * intensity, when + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 1.45);
+      ping.connect(g);
+      g.connect(panNode);
+      ping.start(when);
+      ping.stop(when + 1.5);
+      break;
+    }
+
+    case 'whale-call': {
+      wetSend.gain.value = 0.78;
+      const voice = ctx.createOscillator();
+      voice.type = 'sine';
+      voice.frequency.setValueAtTime(165 * pitch, when);
+      voice.frequency.exponentialRampToValueAtTime(245 * pitch, when + 0.55);
+      voice.frequency.exponentialRampToValueAtTime(132 * pitch, when + 1.95);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(0.16 * intensity, when + 0.25);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 2.15);
+      voice.connect(g);
+      g.connect(panNode);
+      voice.start(when);
+      voice.stop(when + 2.2);
       break;
     }
   }

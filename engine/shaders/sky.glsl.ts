@@ -20,6 +20,9 @@ export interface SkyUniforms {
   uEclipseRing: THREE.IUniform<number>;
   uStarDensity: THREE.IUniform<number>;
   uCloudOpacity: THREE.IUniform<number>;
+  uPlanetRing: THREE.IUniform<number>;
+  uNebulaIntensity: THREE.IUniform<number>;
+  uNebulaColor: THREE.IUniform<THREE.Color>;
   uOpacity: THREE.IUniform<number>;
   uAspect: THREE.IUniform<number>;
   uSkyScrollX: THREE.IUniform<number>;
@@ -60,6 +63,9 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uEclipseRing;
   uniform float uStarDensity;
   uniform float uCloudOpacity;
+  uniform float uPlanetRing;
+  uniform float uNebulaIntensity;
+  uniform vec3 uNebulaColor;
   uniform float uOpacity;
   uniform float uAspect;
   uniform float uSkyScrollX;
@@ -174,6 +180,28 @@ const FRAGMENT_SHADER = /* glsl */ `
       }
     }
 
+    // 2b) Optional tilted planetary ring & cosmic nebula (Sci-Fi / Deep-Space moods)
+    if (uPlanetRing > 0.005) {
+      float pr = max(0.04, r * 0.85);
+      float pBody = 1.0 - smoothstep(pr * 0.94, pr * 1.04, dist);
+      float limbGlow = exp(-abs(dist - pr) / max(0.01, pr * 0.14)) * (0.45 + 0.55 * clamp(delta.y / pr + 0.3, 0.0, 1.0));
+      vec2 rotD = vec2(delta.x * 0.94 + delta.y * 0.34, -delta.x * 0.34 + delta.y * 0.94);
+      float ringDist = length(vec2(rotD.x, rotD.y * 3.8));
+      float ringBand = smoothstep(pr * 1.18, pr * 1.32, ringDist) * (1.0 - smoothstep(pr * 1.95, pr * 2.25, ringDist));
+      float ringFrontMask = rotD.y < 0.0 ? 1.0 : (1.0 - pBody);
+      color = mix(color, uZenithColor * 0.28, pBody * 0.85 * uPlanetRing);
+      color += uSunGlowColor * (limbGlow * 0.65 + ringBand * ringFrontMask * 0.55) * uPlanetRing;
+    }
+
+    if (uNebulaIntensity > 0.005) {
+      vec2 nebUv = vec2(vUv.x * uAspect * 1.3 + uSkyScrollX * 0.008, vUv.y * 1.6);
+      float n1 = fbm(nebUv + vec2(uTime * 0.004, -uTime * 0.002));
+      float n2 = fbm(nebUv * 2.1 + vec2(n1 * 1.4, -n1 * 0.8));
+      float nebMask = smoothstep(0.42, 0.82, n1 * 0.6 + n2 * 0.4) * smoothstep(0.18, 0.52, y);
+      vec3 nebTint = mix(uNebulaColor, uSunGlowColor, smoothstep(0.55, 0.88, n2) * 0.45);
+      color += nebTint * (nebMask * uNebulaIntensity * 0.72);
+    }
+
     // 3) Two-layer volumetric twilight/storm cloud mass with deep indigo cores & warm peach-gold undersides
     float scrollParallax = uSkyScrollX * 0.012;
     float totalCloud = 0.0;
@@ -235,6 +263,9 @@ export function createSkyMaterial(options: SkyMaterialOptions = {}): BacklitSkyM
     uEclipseRing: { value: mood.eclipseRing ?? 0.0 },
     uStarDensity: { value: mood.starDensity ?? 0.65 },
     uCloudOpacity: { value: mood.cloudOpacity ?? 0.32 },
+    uPlanetRing: { value: mood.planetRing ?? 0.0 },
+    uNebulaIntensity: { value: mood.nebulaIntensity ?? 0.0 },
+    uNebulaColor: { value: new THREE.Color(mood.nebulaColor ?? mood.midColor ?? '#4a3070') },
     uOpacity: { value: options.opacity ?? 1.0 },
     uAspect: { value: 16 / 9 },
     uSkyScrollX: { value: 0.0 },
@@ -277,6 +308,9 @@ export function updateSkyMaterial(
   u.uEclipseRing.value = mood.eclipseRing ?? 0.0;
   u.uStarDensity.value = mood.starDensity ?? 0.55;
   u.uCloudOpacity.value = mood.cloudOpacity ?? 0.32;
+  u.uPlanetRing.value = mood.planetRing ?? 0.0;
+  u.uNebulaIntensity.value = mood.nebulaIntensity ?? 0.0;
+  u.uNebulaColor.value.set(mood.nebulaColor ?? mood.midColor);
   u.uOpacity.value = opacity;
   u.uAspect.value = aspect;
   u.uSkyScrollX.value = skyScrollX;

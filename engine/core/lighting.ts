@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   LocalLightSpec,
   MistSpec,
+  PLANE15_Z_DEPTHS,
   PlaneId,
   PlaneId15,
   SkyMoodSpec,
@@ -64,6 +65,13 @@ export function mixSkyMood(from: SkyMoodSpec, to: SkyMoodSpec, t: number): SkyMo
     starDensity: lerp(from.starDensity ?? 0.45, to.starDensity ?? 0.45, k),
     cloudOpacity: lerp(from.cloudOpacity ?? 0.3, to.cloudOpacity ?? 0.3, k),
     fogDensity: lerp(from.fogDensity ?? 1.0, to.fogDensity ?? 1.0, k),
+    planetRing: lerp(from.planetRing ?? 0.0, to.planetRing ?? 0.0, k),
+    nebulaIntensity: lerp(from.nebulaIntensity ?? 0.0, to.nebulaIntensity ?? 0.0, k),
+    nebulaColor: mixColorHex(
+      from.nebulaColor ?? from.midColor,
+      to.nebulaColor ?? to.midColor,
+      k
+    ),
   };
 }
 
@@ -205,6 +213,9 @@ export class LightingRig {
   private castShadowMap: THREE.Texture | null = null;
   private shadowMatrix = new THREE.Matrix4();
   private hasCastShadows = false;
+  private cameraZ = 12.5;
+  private focusZ: number | null = null;
+  private shadowReceiverSet = new Set<PlaneId15>(['P06_MID_MIST_GODRAYS', 'P08_MID_TERRAIN']);
 
   constructor(initialSky?: SkyMoodSpec, initialMist?: MistSpec) {
     this.skyMood = initialSky ?? {
@@ -257,6 +268,23 @@ export class LightingRig {
 
   public setSkyScrollX(scrollX: number): void {
     this.skyScrollX = scrollX;
+  }
+
+  public setCameraDepthState(cameraZ: number, focusZ: number | null = null): void {
+    this.cameraZ = cameraZ;
+    this.focusZ = focusZ;
+  }
+
+  public setShadowReceiverPlanes(planes?: PlaneId15[]): void {
+    this.shadowReceiverSet.clear();
+    if (!planes || planes.length === 0) {
+      this.shadowReceiverSet.add('P06_MID_MIST_GODRAYS');
+      this.shadowReceiverSet.add('P08_MID_TERRAIN');
+      return;
+    }
+    for (const p of planes) {
+      this.shadowReceiverSet.add(p);
+    }
   }
 
   public setCastShadowState(
@@ -420,10 +448,19 @@ export class LightingRig {
       _cA.set(this.skyMood.zenithColor);
       _cB.set(this.skyMood.midColor);
       u.uHazeTopColor.value.copy(_cA).lerp(_cB, 0.72);
-      const planeHaze = getPlaneHazeAmount(p15, this.skyMood.fogDensity ?? 1.0);
+      const basePlaneHaze = getPlaneHazeAmount(p15, this.skyMood.fogDensity ?? 1.0);
+      const planeWorldZ = PLANE15_Z_DEPTHS[p15];
+      const defaultDist = Math.max(2.0, 12.5 - planeWorldZ);
+      const curDist = Math.max(0.0, this.cameraZ - planeWorldZ);
+      const distScale = THREE.MathUtils.clamp(curDist / defaultDist, 0.08, 1.35);
+      const dynamicPlaneHaze = clamp01(basePlaneHaze * distScale);
       const overrideHaze = mat.userData.hazeOverride as number | undefined;
       u.uHazeAmount.value =
-        overrideHaze !== undefined ? overrideHaze : Math.max(planeHaze, mat.userData.baseHazeAmount);
+        overrideHaze !== undefined ? overrideHaze : Math.max(dynamicPlaneHaze, mat.userData.baseHazeAmount * distScale);
+      u.uFocusBlur.value =
+        this.focusZ !== null
+          ? THREE.MathUtils.clamp((Math.abs(planeWorldZ - this.focusZ) - 6.0) / 36.0, 0.0, 1.0)
+          : 0.0;
 
       if (p15 === 'P14_THEATER_CURTAINS') {
         // Draped burgundy-velvet theater curtains: subtle warm inner stage light catching folds
@@ -451,7 +488,7 @@ export class LightingRig {
       const wantsShadow =
         mat.userData.receiveCastShadowOverride !== undefined
           ? Boolean(mat.userData.receiveCastShadowOverride)
-          : p15 === 'P08_MID_TERRAIN';
+          : this.shadowReceiverSet.has(p15);
       u.uReceiveCastShadow.value = this.hasCastShadows && wantsShadow ? 1.0 : 0.0;
       u.uCastShadowMap.value = this.castShadowMap;
       u.uShadowMatrix.value.copy(this.shadowMatrix);
@@ -500,7 +537,7 @@ export class LightingRig {
       u.uCastShadowMap.value = this.castShadowMap;
       u.uShadowMatrix.value.copy(this.shadowMatrix);
       u.uReceiveCastShadow.value =
-        this.hasCastShadows && (p15 === 'P06_MID_MIST_GODRAYS' || p15 === 'P08_MID_TERRAIN') ? 1.0 : 0.0;
+        this.hasCastShadows && this.shadowReceiverSet.has(p15) ? 1.0 : 0.0;
       u.uCardClipEnabled.value = cardClipBounds ? 1.0 : 0.0;
       if (cardClipBounds) {
         u.uCardClipBounds.value.copy(cardClipBounds);

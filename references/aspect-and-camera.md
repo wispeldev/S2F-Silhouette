@@ -42,8 +42,13 @@ Reference for `engine/core/aspect.ts`, `engine/director/director.ts`, and `engin
 
 ## 2. `StoryDirector`, Camera Splines & Lead/Crane/Shake Math (`engine/director/director.ts`)
 
-### Keyframe vs Continuous C2 Spline Cameras
-- **Scene Keyframes (`WorldSceneSpec`):** Define `cameraStart` and `cameraEnd` (`CameraKeyframe`: `position`, `lookAt`, `fov`, optional `swayAmp`, `swayFreq`). `StoryDirector` interpolates via `smootherstep`, adds deterministic breathing sway (`sin(time * swayFreq) * swayAmp`), and blends active transition deltas.
+### Keyframe, Continuous Splines & 9 Camera Move Operators (`engine/director/camera.ts`)
+- **Scene Keyframes (`WorldSceneSpec`):** Define `cameraStart` and `cameraEnd` (`CameraKeyframe`: `position`, `lookAt`, `fov`, optional `roll`, `focusZ`, `swayAmp`, `swayFreq`).
+- **9 Camera Move Operators (`evaluateCameraMove(spec, t)`):** Compose `'lateral-pan'`, `'dolly-in'`, `'z-tunnel-flythrough'`, `'dolly-out-reveal'`, `'crane-up'`, `'crane-down'`, `'orbit-arc'`, `'dutch-push'`, or `'static-diorama'` cleanly inside `BuiltWorld.evaluateCamera(t)`.
+- **Z-Corridor Readiness (`zCorridorParting: true`, `roll`, `focusZ`):**
+  - `P14_THEATER_CURTAINS` locks at `CURTAIN_CAMERA_OFFSET = 1.2` with `depthTest: false` + `renderOrder = 999`, so curtains stay in front even when flying deep to `Z = -40`.
+  - Planes within `distToCam < 4.8` smoothly part outward (`zCorridorParting: true`) and fade (`smoothstep(0.75, 2.6, distToCam)`) before hiding at `0.55`, eliminating near-clip pops.
+  - Atmospheric Z-haze dynamically clears as `camera.position.z` approaches distant planes (`P04..P08`), and `focusZ` drives subtle plane-aware focus softness (`uFocusBlur`).
 - **Continuous Single-Take Camera (`BuiltWorld.evaluateCamera(t)`):** For unbroken single-take journeys (`continuous: true`), evaluate `x(t)` directly from the hero's travel curve plus controlled **horizontal lead**, **vertical crane**, and **impact shake**:
   - **Horizontal Lead:** `camX = heroX + leadOffset(t)` (e.g., `+1.8..+2.8` ahead of travel direction in `16:9`; automatically centered by `adaptCameraForAspect` on `9:16`).
   - **Vertical Crane:** Smooth `smootherstep` elevation climb over ridges, canyons, or towers (`camY` rising while `lookAt.y` tracks summit landmarks).

@@ -139,10 +139,36 @@
         font-variant-numeric: tabular-nums;
         color: #ffd599;
       }
+
+      #cinema-subtitle {
+        position: absolute;
+        left: 50%;
+        bottom: 6.5%;
+        transform: translateX(-50%);
+        max-width: 82%;
+        padding: 8px 18px;
+        border-radius: 6px;
+        background: rgba(5, 4, 6, 0.72);
+        border: 1px solid rgba(255, 210, 145, 0.18);
+        color: #fff3de;
+        font-family: 'Segoe UI', 'Noto Sans', 'Liberation Sans', sans-serif;
+        font-size: clamp(14px, 2.1vw, 24px);
+        line-height: 1.38;
+        letter-spacing: 0.015em;
+        text-align: center;
+        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+        pointer-events: none;
+        z-index: 40;
+      }
+
+      #cinema-subtitle.empty {
+        display: none;
+      }
     </style>
   </head>
   <body>
     <div id="stage-root">
+      <div id="cinema-subtitle" class="empty"></div>
       <div id="hud">
         <div class="hud-top">
           <div class="hud-title">

@@ -2467,6 +2467,7 @@ export interface TheaterCurtainsRig {
   update(openFrac: number, time: number): void;
   setPalette(colors: CurtainPaletteColors): void;
   setAperture(aperture: CurtainApertureOptions): void;
+  setOverlayMode(enabled: boolean): void;
 }
 
 /**
@@ -2577,7 +2578,14 @@ export function createTheaterCurtains(
   (material.uniforms.uHighlight.value as THREE.Color).set(highlightColor);
   (material.uniforms.uStageGlow.value as THREE.Color).set(stageGlowColor);
 
-  const maskMat = new THREE.MeshBasicMaterial({ color: '#060403', side: THREE.DoubleSide });
+  const maskMat = new THREE.MeshBasicMaterial({
+    color: '#060403',
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  material.depthTest = false;
+  material.depthWrite = false;
   const group = new THREE.Group();
   group.name = 'TheaterCurtains';
   group.userData.dynamicCurtainAperture = true;
@@ -2589,14 +2597,14 @@ export function createTheaterCurtains(
   let hwOut = Math.max(outerWidth * 0.5, hwIn + 2.0);
   let hhOut = Math.max(outerHeight * 0.5, hhIn + 2.0);
   let curCurtainW = curtainWidth;
-  let panelH = openingHeight + 0.64;
-  let panelW = hwIn + 0.52;
+  let panelH = openingHeight * 1.12;
+  let panelW = hwIn + curOpeningW * 0.06;
   let lastOpenFrac = 1.0;
   let lastTime = 0.0;
 
   const valanceCols = 32;
   const valanceRows = 6;
-  const valanceH = 0.24;
+  let valanceH = curOpeningH * 0.048;
   const cols = 26;
   const rows = 28;
 
@@ -2620,16 +2628,18 @@ export function createTheaterCurtains(
   };
 
   const buildValanceGeometry = (): THREE.PlaneGeometry => {
-    const valanceGeo = new THREE.PlaneGeometry(curOpeningW + 1.0, valanceH, valanceCols, valanceRows);
+    valanceH = curOpeningH * 0.048;
+    const vw = curOpeningW * 1.12;
+    const valanceGeo = new THREE.PlaneGeometry(vw, valanceH, valanceCols, valanceRows);
     const vPos = valanceGeo.getAttribute('position');
     const vUvAttr = valanceGeo.getAttribute('uv');
     for (let i = 0; i < vPos.count; i++) {
       const vx = vPos.getX(i);
-      const u = vx / (curOpeningW + 1.0) + 0.5;
+      const u = vx / vw + 0.5;
       const v = vPos.getY(i) / valanceH + 0.5;
-      const gentleBow = Math.sin(u * Math.PI) * 0.03 * (1 - v);
-      const pleatZ = Math.sin(u * Math.PI * 16.0) * 0.04 * (1 - v * 0.5);
-      vPos.setXYZ(i, vx, hhIn + 0.30 - (1 - v) * (valanceH - gentleBow), pleatZ + 0.14);
+      const gentleBow = Math.sin(u * Math.PI) * curOpeningH * 0.006 * (1 - v);
+      const pleatZ = Math.sin(u * Math.PI * 16.0) * curOpeningW * 0.004 * (1 - v * 0.5);
+      vPos.setXYZ(i, vx, hhIn + curOpeningH * 0.06 - (1 - v) * (valanceH - gentleBow), pleatZ + 0.03);
       vUvAttr.setXY(i, 0.15 + u * 0.7, Math.min(0.95, 0.05 + v * 0.85));
     }
     valanceGeo.computeVertexNormals();
@@ -2637,11 +2647,13 @@ export function createTheaterCurtains(
   };
 
   const maskMesh = new THREE.Mesh(buildMaskGeometry(), maskMat);
-  maskMesh.position.z = -0.18;
+  maskMesh.position.z = -0.04;
+  maskMesh.renderOrder = 998;
   maskMesh.userData.castShadow = false;
   group.add(maskMesh);
 
   const valanceMesh = new THREE.Mesh(buildValanceGeometry(), material);
+  valanceMesh.renderOrder = 999;
   valanceMesh.userData.castShadow = false;
   group.add(valanceMesh);
 
@@ -2654,6 +2666,7 @@ export function createTheaterCurtains(
   for (const side of [-1, 1] as const) {
     const geo = new THREE.PlaneGeometry(panelW, panelH, cols, rows);
     const mesh = new THREE.Mesh(geo, material);
+    mesh.renderOrder = 999;
     mesh.userData.castShadow = false;
     group.add(mesh);
     panels.push({ side, mesh, geo });
@@ -2672,7 +2685,7 @@ export function createTheaterCurtains(
     // Retract top cloth header completely upward out of frame as curtains open
     const vFrac = THREE.MathUtils.clamp(openFrac / 0.55, 0, 1);
     const smoothValance = vFrac * vFrac * (3 - 2 * vFrac);
-    valanceMesh.position.y = smoothValance * 1.25;
+    valanceMesh.position.y = smoothValance * curOpeningH * 0.25;
     valanceMesh.visible = openFrac > 0.04 && openFrac < 0.65;
 
     const motionBell = Math.sin(openFrac * Math.PI);
@@ -2681,11 +2694,11 @@ export function createTheaterCurtains(
       const { side, geo } = panel;
       const pos = geo.getAttribute('position');
       const uv = geo.getAttribute('uv');
-      const outerX = side * (hwIn + 0.34);
-      // Slight Z offset between left & right panels prevents any center overlap Z-fighting
-      const baseZOffset = side < 0 ? 0.04 : 0.09;
-      const innerClosedX = side < 0 ? 0.02 : -0.02;
-      const innerOpenX = side * Math.max(0.1, hwIn - curCurtainW);
+      const outerX = side * (hwIn + curOpeningW * 0.04);
+      const baseZOffset = side < 0 ? 0.008 : 0.018;
+      const overlap = curOpeningW * 0.003;
+      const innerClosedX = side < 0 ? overlap : -overlap;
+      const innerOpenX = side * Math.max(curOpeningW * 0.02, hwIn - curCurtainW);
 
       for (let i = 0; i < pos.count; i++) {
         const u = uv.getX(i);
@@ -2696,16 +2709,16 @@ export function createTheaterCurtains(
         const smoothOpen = effectiveOpen * effectiveOpen * (3 - 2 * effectiveOpen);
 
         // Graceful subtle arch along top/bottom edges when open — ultra-slender perimeter frame
-        const edgeArch = smoothOpen * (0.02 + Math.pow((v - 0.5) * 2.0, 2) * 0.13);
+        const edgeArch = smoothOpen * (curOpeningW * 0.002 + Math.pow((v - 0.5) * 2.0, 2) * (curOpeningW * 0.015));
         const curInnerX = THREE.MathUtils.lerp(innerClosedX, innerOpenX, smoothOpen) + side * edgeArch;
 
-        const wave = Math.sin(v * 6.5 - time * 4.8 + openFrac * 7.0) * (0.012 + motionBell * 0.08) * u;
+        const wave = Math.sin(v * 6.5 - time * 4.8 + openFrac * 7.0) * (curOpeningW * (0.0014 + motionBell * 0.009)) * u;
         const x = THREE.MathUtils.lerp(outerX, curInnerX, u) - side * wave;
-        const ly = (v - 0.5) * panelH + 0.02;
+        const ly = (v - 0.5) * panelH + curOpeningH * 0.004;
 
         // Pronounced vertical velvet pleats even when closed, tapering cleanly toward center seam
         const seamFade = THREE.MathUtils.lerp(1.0, THREE.MathUtils.smoothstep(0.0, 0.18, smoothOpen) * 0.8 + 0.2, Math.pow(u, 3));
-        const pleatAmp = THREE.MathUtils.lerp(0.11, 0.16, smoothOpen) * (0.45 + 0.55 * Math.abs(v - 0.36)) * seamFade;
+        const pleatAmp = THREE.MathUtils.lerp(curOpeningW * 0.012, curOpeningW * 0.018, smoothOpen) * (0.45 + 0.55 * Math.abs(v - 0.36)) * seamFade;
         const pleatZ = Math.sin(u * Math.PI * 13.0) * pleatAmp + wave * 0.4 + baseZOffset;
 
         pos.setXYZ(i, x, ly, pleatZ);
@@ -2723,15 +2736,15 @@ export function createTheaterCurtains(
   };
 
   const setAperture = (aperture: CurtainApertureOptions): void => {
-    curOpeningW = Math.max(0.5, aperture.openingWidth);
-    curOpeningH = Math.max(0.5, aperture.openingHeight);
+    curOpeningW = Math.max(0.25, aperture.openingWidth);
+    curOpeningH = Math.max(0.25, aperture.openingHeight);
     hwIn = curOpeningW * 0.5;
     hhIn = curOpeningH * 0.5;
-    hwOut = Math.max((aperture.outerWidth ?? curOpeningW * 2.2) * 0.5, hwIn + 2.0);
-    hhOut = Math.max((aperture.outerHeight ?? curOpeningH * 2.2) * 0.5, hhIn + 2.0);
-    curCurtainW = aperture.curtainWidth ?? Math.max(0.08, curOpeningW * 0.025);
-    panelH = curOpeningH + 0.64;
-    panelW = hwIn + 0.52;
+    hwOut = Math.max((aperture.outerWidth ?? curOpeningW * 2.2) * 0.5, hwIn + curOpeningW * 0.25);
+    hhOut = Math.max((aperture.outerHeight ?? curOpeningH * 2.2) * 0.5, hhIn + curOpeningH * 0.25);
+    curCurtainW = aperture.curtainWidth ?? Math.max(0.02, curOpeningW * 0.025);
+    panelH = curOpeningH * 1.12;
+    panelW = hwIn + curOpeningW * 0.06;
 
     material.uniforms.uHalfW.value = hwIn;
     material.uniforms.uHalfH.value = hhIn;
@@ -2751,8 +2764,18 @@ export function createTheaterCurtains(
     update(lastOpenFrac, lastTime);
   };
 
+  const setOverlayMode = (enabled: boolean): void => {
+    material.depthTest = !enabled;
+    maskMat.depthTest = !enabled;
+    maskMesh.renderOrder = enabled ? 998 : 0;
+    valanceMesh.renderOrder = enabled ? 999 : 0;
+    for (const panel of panels) {
+      panel.mesh.renderOrder = enabled ? 999 : 0;
+    }
+  };
+
   update(1.0, 0.0);
-  return { group, material, update, setPalette, setAperture };
+  return { group, material, update, setPalette, setAperture, setOverlayMode };
 }
 
 export interface MountainWatchtowerOptions {

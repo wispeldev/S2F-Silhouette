@@ -13,8 +13,8 @@ import {
   WorldSpec,
   WorldUpdateContext,
 } from '../core/types.ts';
-import { adaptCameraForAspect, resolveAspectProfile } from '../core/aspect.ts';
-import { StageManager } from '../core/stage.ts';
+import { adaptCameraForAspect, CameraPose, resolveAspectProfile } from '../core/aspect.ts';
+import { CURTAIN_CAMERA_OFFSET, StageManager } from '../core/stage.ts';
 import { LightingRig } from '../core/lighting.ts';
 import { PostPipeline } from '../core/post.ts';
 import { createSkyMaterial } from '../shaders/sky.glsl.ts';
@@ -40,7 +40,7 @@ export interface BuiltWorld {
   /** True for V2 single-take continuous world-X stories using 'continuous' plane groups */
   continuous?: boolean;
   /** Optional continuous C2 camera spline override across the full timeline */
-  evaluateCamera?(t: number): { position: THREE.Vector3; lookAt: THREE.Vector3; fov: number };
+  evaluateCamera?(t: number): CameraPose;
   /** Called at deterministic time t (both seek(t) and step(dt)) to update rigs, creatures, gears, particles, mist */
   update(ctx: WorldUpdateContext): WorldRuntimeOutput;
   dispose?(): void;
@@ -56,15 +56,16 @@ function lerpTuple3(a: Vec3Tuple, b: Vec3Tuple, t: number): Vec3Tuple {
   ];
 }
 
-function interpolateCamera(a: CameraKeyframe, b: CameraKeyframe, t: number, time: number): {
-  position: THREE.Vector3;
-  lookAt: THREE.Vector3;
-  fov: number;
-} {
+function interpolateCamera(a: CameraKeyframe, b: CameraKeyframe, t: number, time: number): CameraPose {
   const k = smootherstep(0, 1, t);
   const pos = lerpTuple3(a.position, b.position, k);
   const look = lerpTuple3(a.lookAt, b.lookAt, k);
   const fov = a.fov + (b.fov - a.fov) * k;
+  const roll = (a.roll ?? 0) + ((b.roll ?? 0) - (a.roll ?? 0)) * k;
+  const focusZ =
+    a.focusZ !== undefined || b.focusZ !== undefined
+      ? THREE.MathUtils.lerp(a.focusZ ?? a.lookAt[2], b.focusZ ?? b.lookAt[2], k)
+      : undefined;
 
   const swayAmp = THREE.MathUtils.lerp(a.swayAmp ?? 0.04, b.swayAmp ?? 0.04, k);
   const swayFreq = THREE.MathUtils.lerp(a.swayFreq ?? 0.45, b.swayFreq ?? 0.45, k);
@@ -75,6 +76,8 @@ function interpolateCamera(a: CameraKeyframe, b: CameraKeyframe, t: number, time
     position: new THREE.Vector3(pos[0] + swayX, pos[1] + swayY, pos[2]),
     lookAt: new THREE.Vector3(look[0] + swayX * 0.35, look[1] + swayY * 0.25, look[2]),
     fov,
+    roll,
+    focusZ,
   };
 }
 
@@ -168,14 +171,14 @@ export class StoryDirector {
     this.stage.clearAllScenes();
     clearUnifiedAssetTelemetry();
 
-    // Persistent P00 Backlit Sky backdrop sized cleanly to match P00 (-72) frustum
+    // Persistent P00 Backlit Sky backdrop sized generously for deep Z-tunnel, crane & orbit yaw sweeps
     const skyMat = createSkyMaterial();
     this.lighting.registerMaterial(skyMat);
-    const skyMesh = new THREE.Mesh(new THREE.PlaneGeometry(142, 82), skyMat);
+    const skyMesh = new THREE.Mesh(new THREE.PlaneGeometry(240, 120), skyMat);
     skyMesh.name = 'PersistentBacklitSky';
     this.stage.addToPlane('P00_SKY_DOME', skyMesh);
 
-    // Persistent P06 Volumetric Mist & Diagonal God-Rays sized to P06 (-29) frustum
+    // Persistent P06 Volumetric Mist & Diagonal God-Rays sized generously for yaw/orbit/Z-flythroughs
     const mistMatFar = createVolumetricMistMaterial({ seed: 1.7, opacity: 0.58, scale: 2.3 });
     const mistMatNear = createVolumetricMistMaterial({ seed: 5.3, opacity: 0.44, scale: 3.1, speed: 0.19 });
     const godRayMat = createGodRayMaterial({ opacity: 0.38, angle: -0.46 });
@@ -183,13 +186,13 @@ export class StoryDirector {
     this.lighting.registerMaterial(mistMatNear);
     this.lighting.registerMaterial(godRayMat);
 
-    this.mistPlaneFar = new THREE.Mesh(new THREE.PlaneGeometry(66, 38), mistMatFar);
+    this.mistPlaneFar = new THREE.Mesh(new THREE.PlaneGeometry(128, 64), mistMatFar);
     this.mistPlaneFar.position.set(0, -1.6, -0.6);
     this.mistPlaneFar.name = 'PersistentValleyMistFar';
-    this.mistPlaneNear = new THREE.Mesh(new THREE.PlaneGeometry(64, 34), mistMatNear);
+    this.mistPlaneNear = new THREE.Mesh(new THREE.PlaneGeometry(124, 60), mistMatNear);
     this.mistPlaneNear.position.set(0, -2.2, 0.5);
     this.mistPlaneNear.name = 'PersistentValleyMistNear';
-    this.godRayPlane = new THREE.Mesh(new THREE.PlaneGeometry(62, 36), godRayMat);
+    this.godRayPlane = new THREE.Mesh(new THREE.PlaneGeometry(120, 62), godRayMat);
     this.godRayPlane.position.set(0, 1.4, -0.2);
     this.godRayPlane.name = 'PersistentGodRays';
     this.stage.addToPlane('P06_MID_MIST_GODRAYS', this.mistPlaneFar);
@@ -204,7 +207,7 @@ export class StoryDirector {
       heightFade: 0.05,
       speed: 0.28,
     });
-    this.transitionVeilSubMesh = new THREE.Mesh(new THREE.PlaneGeometry(66, 38), this.transitionVeilSubMat);
+    this.transitionVeilSubMesh = new THREE.Mesh(new THREE.PlaneGeometry(128, 64), this.transitionVeilSubMat);
     this.transitionVeilSubMesh.position.set(0, 0, 0.9);
     this.transitionVeilSubMesh.visible = false;
     this.transitionVeilSubMesh.name = 'TransitionMistVeilMid';
@@ -217,7 +220,7 @@ export class StoryDirector {
       heightFade: 0.06,
       speed: 0.35,
     });
-    this.transitionVeilMesh = new THREE.Mesh(new THREE.PlaneGeometry(30, 18), this.transitionVeilMat);
+    this.transitionVeilMesh = new THREE.Mesh(new THREE.PlaneGeometry(80, 44), this.transitionVeilMat);
     this.transitionVeilMesh.position.set(0, 0, 0.8);
     this.transitionVeilMesh.visible = false;
     this.transitionVeilMesh.name = 'TransitionMistVeil';
@@ -336,26 +339,26 @@ export class StoryDirector {
 
   private syncCurtainsAperture(baseFovDeg: number): void {
     if (!this.theaterCurtains) return;
-    const curtainDist = 6.5;
+    const curtainDist = CURTAIN_CAMERA_OFFSET;
     const halfH = curtainDist * Math.tan(THREE.MathUtils.degToRad(baseFovDeg * 0.5));
     const frustumH = halfH * 2;
     const frustumW = frustumH * this.aspectProfile.aspect;
     const openingWidth = frustumW * 1.005;
     const openingHeight = frustumH * 1.04;
     if (
-      Math.abs(openingWidth - this.lastCurtainApertureW) < 0.015 &&
-      Math.abs(openingHeight - this.lastCurtainApertureH) < 0.015
+      Math.abs(openingWidth - this.lastCurtainApertureW) < 0.004 &&
+      Math.abs(openingHeight - this.lastCurtainApertureH) < 0.004
     ) {
       return;
     }
     this.lastCurtainApertureW = openingWidth;
     this.lastCurtainApertureH = openingHeight;
-    const curtainWidth = Math.max(0.1, frustumW * this.aspectProfile.curtainWidthRatio);
+    const curtainWidth = Math.max(0.02, frustumW * this.aspectProfile.curtainWidthRatio);
     this.theaterCurtains.setAperture({
       openingWidth,
       openingHeight,
-      outerWidth: Math.max(18.0, frustumW * 2.4),
-      outerHeight: Math.max(18.0, frustumH * 2.4),
+      outerWidth: Math.max(4.0, frustumW * 2.4),
+      outerHeight: Math.max(4.0, frustumH * 2.4),
       curtainWidth,
     });
   }
@@ -394,7 +397,7 @@ export class StoryDirector {
     incomingScene: WorldSceneSpec | null;
     transition: TransitionFrame | null;
     transitionSpecId: string | null;
-    cameraPose: { position: THREE.Vector3; lookAt: THREE.Vector3; fov: number };
+    cameraPose: CameraPose;
   } {
     const spec = this.world!.spec;
     const scenes = spec.scenes;
@@ -493,16 +496,33 @@ export class StoryDirector {
       runtimeOut.extraLights ?? []
     );
 
-    // Keep persistent L3 mist/god-rays & transition veils centered on camera X across continuous single-take pans
+    // Keep persistent L3 mist/god-rays & transition veils centered on camera X/Y across single-take pans and cranes
     const isExploded = this.stage.getDebugMode() === 'exploded';
+    this.theaterCurtains?.setOverlayMode(!isExploded);
     const panX = isExploded ? 0 : cameraPose.position.x;
-    if (this.mistPlaneFar) this.mistPlaneFar.position.x = panX;
-    if (this.mistPlaneNear) this.mistPlaneNear.position.x = panX;
-    if (this.godRayPlane) this.godRayPlane.position.x = panX;
-    if (this.transitionVeilMesh) this.transitionVeilMesh.position.x = panX;
-    if (this.transitionVeilSubMesh) this.transitionVeilSubMesh.position.x = panX;
+    const panY = isExploded ? 0 : cameraPose.position.y * 0.55;
+    if (this.mistPlaneFar) {
+      this.mistPlaneFar.position.x = panX;
+      this.mistPlaneFar.position.y = -1.6 + panY;
+    }
+    if (this.mistPlaneNear) {
+      this.mistPlaneNear.position.x = panX;
+      this.mistPlaneNear.position.y = -2.2 + panY;
+    }
+    if (this.godRayPlane) {
+      this.godRayPlane.position.x = panX;
+      this.godRayPlane.position.y = 1.4 + panY;
+    }
+    if (this.transitionVeilMesh) {
+      this.transitionVeilMesh.position.x = panX;
+      this.transitionVeilMesh.position.y = panY;
+    }
+    if (this.transitionVeilSubMesh) {
+      this.transitionVeilSubMesh.position.x = panX;
+      this.transitionVeilSubMesh.position.y = panY;
+    }
 
-    // 3) Update StageManager transforms, continuous sky pan, L5->L4 cast shadows, and debug views
+    // 3) Update StageManager transforms, continuous sky pan, cast shadows, Z-corridor parting, and debug views
     const isContinuous = Boolean(this.world.continuous);
     this.stage.setBaseCameraReference(cameraPose.position);
     this.stage.updateFrame({
@@ -511,6 +531,11 @@ export class StoryDirector {
       baseCameraPos: cameraPose.position,
       baseLookAt: cameraPose.lookAt,
       baseFov: cameraPose.fov,
+      baseRoll: cameraPose.roll,
+      baseFocusZ: cameraPose.focusZ ?? null,
+      zCorridorParting: Boolean(this.world.spec.zCorridorParting),
+      shadowCasterPlane: this.world.spec.shadowCasterPlane,
+      shadowReceiverPlanes: this.world.spec.shadowReceiverPlanes,
       aspect: this.aspectProfile.aspect,
       activeSceneId: isContinuous ? 'continuous' : activeScene.id,
       incomingSceneId: isContinuous ? null : incomingScene?.id ?? null,

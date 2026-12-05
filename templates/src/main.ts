@@ -79,12 +79,34 @@ async function bootstrap(): Promise<void> {
   const timecodeEl = document.getElementById('timecode');
   const titleEl = document.getElementById('world-title');
   const subtitleEl = document.getElementById('scene-subtitle');
+  const cinemaSubtitleEl = document.getElementById('cinema-subtitle');
 
   if (aspectSelect) {
     aspectSelect.value = activeAspect;
   }
 
+  const syncCinemaSubtitle = () => {
+    if (!cinemaSubtitleEl) return;
+    const spec = director.getWorldSpec();
+    const cues = spec?.subtitles;
+    if (!cues || cues.length === 0) {
+      cinemaSubtitleEl.classList.add('empty');
+      cinemaSubtitleEl.textContent = '';
+      return;
+    }
+    const t = director.getCurrentTime();
+    const active = cues.find((c) => t >= c.start && t <= c.end);
+    if (!active || !active.text) {
+      cinemaSubtitleEl.classList.add('empty');
+      cinemaSubtitleEl.textContent = '';
+      return;
+    }
+    cinemaSubtitleEl.classList.remove('empty');
+    cinemaSubtitleEl.textContent = active.speaker ? `${active.speaker}: ${active.text}` : active.text;
+  };
+
   const syncHud = () => {
+    syncCinemaSubtitle();
     if (isCaptureMode) return;
     const spec = director.getWorldSpec();
     if (!spec) return;
@@ -101,6 +123,18 @@ async function bootstrap(): Promise<void> {
   };
 
   await director.loadWorld(createStarterWorld, initialTime);
+  if (window.__shadowStage) {
+    const origSeek = window.__shadowStage.seek;
+    const origStep = window.__shadowStage.step;
+    window.__shadowStage.seek = (t: number) => {
+      origSeek(t);
+      syncCinemaSubtitle();
+    };
+    window.__shadowStage.step = (dt: number) => {
+      origStep(dt);
+      syncCinemaSubtitle();
+    };
+  }
   syncHud();
 
   window.addEventListener('resize', () => {

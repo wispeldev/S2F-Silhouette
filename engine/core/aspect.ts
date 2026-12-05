@@ -27,6 +27,8 @@ export interface CameraPose {
   position: THREE.Vector3;
   lookAt: THREE.Vector3;
   fov: number;
+  roll?: number;
+  focusZ?: number;
 }
 
 export function parseAspectPreset(value: string | null | undefined): AspectPreset | undefined {
@@ -141,6 +143,8 @@ export function adaptCameraForAspect(pose: CameraPose, profile: AspectProfile): 
       position: pose.position.clone(),
       lookAt: pose.lookAt.clone(),
       fov: pose.fov,
+      roll: pose.roll,
+      focusZ: pose.focusZ,
     };
   }
 
@@ -163,5 +167,7 @@ export function adaptCameraForAspect(pose: CameraPose, profile: AspectProfile): 
     position: new THREE.Vector3(posX, posY, posZ),
     lookAt: new THREE.Vector3(lookX, lookY, pose.lookAt.z),
     fov,
+    roll: pose.roll,
+    focusZ: pose.focusZ,
   };
 }

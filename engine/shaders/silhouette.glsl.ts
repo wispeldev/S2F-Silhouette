@@ -136,6 +136,7 @@ export interface ShadowSilhouetteUniforms {
   uWindBaseY: THREE.IUniform<number>;
   uWindHeightScale: THREE.IUniform<number>;
   uToothAmount: THREE.IUniform<number>;
+  uFocusBlur: THREE.IUniform<number>;
   uOpacity: THREE.IUniform<number>;
   uCardClipEnabled: THREE.IUniform<number>;
   uCardClipBounds: THREE.IUniform<THREE.Vector4>;
@@ -254,6 +255,7 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uEmissiveMode;
   uniform vec4 uEmissiveUvRect;
   uniform float uToothAmount;
+  uniform float uFocusBlur;
   uniform float uOpacity;
   uniform float uCardClipEnabled;
   uniform vec4 uCardClipBounds;
@@ -507,7 +509,8 @@ const FRAGMENT_SHADER = /* glsl */ `
     color = mix(uBaseColor, color, mix(0.55, 1.0, shadowVis));
 
     // 1) Horizon backlight rim spill on silhouette bevels/edges (plus soft vertical drapery folds on velvet-curtain)
-    float fresnelRim = pow(1.0 - ndotv, max(1.0, uRimPower));
+    float focusRimPow = mix(max(1.0, uRimPower), 1.0, clamp(uFocusBlur * 0.65, 0.0, 0.75));
+    float fresnelRim = pow(1.0 - ndotv, focusRimPow);
     float sideEdge = 1.0 - abs(N.z);
     vec3 sunN = normalize(uSunDir);
     float sunAlign = clamp(dot(N, sunN) * 0.5 + 0.5, 0.0, 1.0);
@@ -580,7 +583,8 @@ const FRAGMENT_SHADER = /* glsl */ `
     float tooth = paperTooth(vWorldPos.xy * 4.5 + vUv * 16.0);
     float surfaceLuma = max(color.r, max(color.g, color.b));
     float toothMask = smoothstep(0.008, 0.11, surfaceLuma);
-    color += color * (tooth * uToothAmount * 2.4 * toothMask);
+    float focusTooth = uToothAmount * (1.0 - clamp(uFocusBlur, 0.0, 0.85));
+    color += color * (tooth * focusTooth * 2.4 * toothMask);
     color = max(color, uBaseColor * 0.92);
 
     // 3) Optional emissive window / lantern / torch-core / moon-core mask
@@ -696,6 +700,7 @@ export function createShadowSilhouetteMaterial(
     uWindBaseY: { value: options.windBaseY ?? 0.0 },
     uWindHeightScale: { value: options.windHeightScale ?? 0.28 },
     uToothAmount: { value: options.toothAmount ?? 0.02 },
+    uFocusBlur: { value: 0.0 },
     uOpacity: { value: opacity },
     uCardClipEnabled: { value: 0.0 },
     uCardClipBounds: { value: new THREE.Vector4(-100, -100, 100, 100) },
